@@ -1,0 +1,1062 @@
+(function () {
+  "use strict";
+
+  const { BRANDS, FORMAT_META, THEATERS, MOVIES, generateShowtimesForDate, minutesToHHMM } =
+    window.CineRadarData;
+
+  const STORAGE_KEY_FAVS = "cineradar_fav_theaters_v1";
+
+  const ZONES = [
+    { id: "all", label: "全部雙北" },
+    { id: "taipei", label: "台北市" },
+    { id: "new-taipei", label: "新北市" },
+    { id: "信義／東區", label: "信義／東區" },
+    { id: "北車／西門", label: "北車／西門" },
+    { id: "中山／大直", label: "中山／大直" },
+    { id: "板橋／土城", label: "板橋／土城" },
+    { id: "中永和", label: "中永和" },
+    { id: "新莊／林口", label: "新莊／林口" }
+  ];
+
+  const PERIODS = [
+    { id: "all", label: "全時段" },
+    { id: "morning", label: "早場 (<12:00)" },
+    { id: "afternoon", label: "下午 (12–18)" },
+    { id: "evening", label: "晚間 (18–22)" },
+    { id: "latenight", label: "午夜 (22:00+)" }
+  ];
+
+  const state = {
+    view: "movie",               // "movie" | "theater"
+    dateOffset: 0,               // 0 = today, 1 = tomorrow, 2 = day after
+    timeMode: "demo",            // "real" | "demo" (12:30)
+    hidePast: true,
+    favOnly: false,
+    searchQuery: "",
+    selectedMovieId: MOVIES[0].id,
+    selectedTheaterId: THEATERS[0].id,
+    zoneFilter: "all",
+    brandFilter: "all",
+    formatFilter: "all",
+    periodFilter: "all",
+    sortBy: "soonest",           // "soonest" | "cheapest" | "zone"
+    theaterViewZone: "all",
+    theaterViewBrand: "all",
+    favorites: loadFavorites(),
+    modalShowtime: null,
+    modalTicketType: "adultFull",
+    modalQty: 2
+  };
+
+  const showtimeCache = new Map();
+
+  function loadFavorites() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_FAVS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveFavorites() {
+    try {
+      localStorage.setItem(STORAGE_KEY_FAVS, JSON.stringify(state.favorites));
+    } catch {
+      // Ignore storage quota errors in restricted environments
+    }
+  }
+
+  function toggleFavorite(theaterId) {
+    const idx = state.favorites.indexOf(theaterId);
+    if (idx >= 0) {
+      state.favorites.splice(idx, 1);
+      showToast("已從常用影城移除");
+    } else {
+      state.favorites.push(theaterId);
+      showToast("已加入常用影城收藏");
+    }
+    saveFavorites();
+    renderAll();
+  }
+
+  function getShowtimes(dateOffset) {
+    if (!showtimeCache.has(dateOffset)) {
+      showtimeCache.set(dateOffset, generateShowtimesForDate(dateOffset));
+    }
+    return showtimeCache.get(dateOffset);
+  }
+
+  function getCurrentAnchorMinutes() {
+    if (state.timeMode === "demo") {
+      return 12 * 60 + 30; // 12:30 golden afternoon anchor
+    }
+    const now = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  }
+
+  function getDateInfo(offset) {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    const weekdays = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const prefix = offset === 0 ? "今天" : offset === 1 ? "明天" : "後天";
+    return {
+      label: `${prefix} ${mm}/${dd}`,
+      sub: weekdays[d.getDay()],
+      full: `${mm}/${dd} (${weekdays[d.getDay()]})`
+    };
+  }
+
+  function isShowtimePast(showtime) {
+    if (state.dateOffset !== 0) return false;
+    return showtime.startMinutes < getCurrentAnchorMinutes();
+  }
+
+  function formatCountdown(startMinutes) {
+    if (state.dateOffset > 0) {
+      return state.dateOffset === 1 ? "明天場次" : "後天場次";
+    }
+    const diff = startMinutes - getCurrentAnchorMinutes();
+    if (diff < 0) return "已開演";
+    if (diff === 0) return "即將開演";
+    if (diff < 60) return `${diff} 分鐘後開演`;
+    const h = Math.floor(diff / 60);
+    const m = diff % 60;
+    return m === 0 ? `${h} 小時後` : `${h} 小時 ${m} 分後`;
+  }
+
+  function matchesZone(theater, zoneValue) {
+    if (zoneValue === "all") return true;
+    if (zoneValue === "taipei" || zoneValue === "new-taipei") {
+      return theater.city === zoneValue;
+    }
+    return theater.zone === zoneValue;
+  }
+
+  function matchesSearch(textList, query) {
+    if (!query) return true;
+    const q = query.trim().toLowerCase();
+    return textList.some((t) => String(t).toLowerCase().includes(q));
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // DOM Elements
+  const els = {
+    dateTabs: document.getElementById("date-tabs"),
+    clockReadout: document.getElementById("clock-readout"),
+    btnTimeReal: document.getElementById("btn-time-real"),
+    btnTimeDemo: document.getElementById("btn-time-demo"),
+    tabByMovie: document.getElementById("tab-by-movie"),
+    tabByTheater: document.getElementById("tab-by-theater"),
+    btnToggleFavOnly: document.getElementById("btn-toggle-fav-only"),
+    favCountBadge: document.getElementById("fav-count-badge"),
+    searchInput: document.getElementById("search-input"),
+    btnClearSearch: document.getElementById("btn-clear-search"),
+    chkHidePast: document.getElementById("chk-hide-past"),
+    viewMovie: document.getElementById("view-movie"),
+    viewTheater: document.getElementById("view-theater"),
+    movieCountPill: document.getElementById("movie-count-pill"),
+    movieGrid: document.getElementById("movie-grid"),
+    selectedMoviePanel: document.getElementById("selected-movie-panel"),
+    filterZoneRow: document.getElementById("filter-zone-row"),
+    filterBrandRow: document.getElementById("filter-brand-row"),
+    filterFormatRow: document.getElementById("filter-format-row"),
+    filterPeriodRow: document.getElementById("filter-period-row"),
+    resultsSummary: document.getElementById("results-summary"),
+    sortSelect: document.getElementById("sort-select"),
+    btnResetFilters: document.getElementById("btn-reset-filters"),
+    theaterResultsList: document.getElementById("theater-results-list"),
+    theaterDirCountPill: document.getElementById("theater-dir-count-pill"),
+    theaterViewZoneRow: document.getElementById("theater-view-zone-row"),
+    theaterViewBrandRow: document.getElementById("theater-view-brand-row"),
+    theaterDirectoryGrid: document.getElementById("theater-directory-grid"),
+    theaterScheduleDetail: document.getElementById("theater-schedule-detail"),
+    modal: document.getElementById("showtime-modal"),
+    modalBody: document.getElementById("modal-body"),
+    modalCloseBtn: document.getElementById("modal-close-btn"),
+    toast: document.getElementById("toast")
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      els.toast.classList.add("hidden");
+    }, 2400);
+  }
+
+  function renderTopBar() {
+    const anchor = getCurrentAnchorMinutes();
+    els.clockReadout.textContent = minutesToHHMM(anchor);
+    els.btnTimeReal.classList.toggle("is-active", state.timeMode === "real");
+    els.btnTimeDemo.classList.toggle("is-active", state.timeMode === "demo");
+
+    els.tabByMovie.classList.toggle("is-active", state.view === "movie");
+    els.tabByTheater.classList.toggle("is-active", state.view === "theater");
+
+    els.viewMovie.classList.toggle("hidden", state.view !== "movie");
+    els.viewTheater.classList.toggle("hidden", state.view !== "theater");
+
+    els.favCountBadge.textContent = String(state.favorites.length);
+    els.btnToggleFavOnly.classList.toggle("is-active", state.favOnly);
+    els.btnToggleFavOnly.setAttribute("aria-pressed", String(state.favOnly));
+
+    els.btnClearSearch.classList.toggle("hidden", !state.searchQuery);
+
+    // Render date tabs
+    els.dateTabs.innerHTML = [0, 1, 2]
+      .map((offset) => {
+        const info = getDateInfo(offset);
+        const active = state.dateOffset === offset ? "is-active" : "";
+        return `
+          <button type="button" class="date-tab ${active}" data-date-offset="${offset}" role="tab" aria-selected="${state.dateOffset === offset}">
+            <span class="date-tab-main">${escapeHtml(info.label)}</span>
+            <span class="date-tab-sub">${escapeHtml(info.sub)}</span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function renderMovieGrid() {
+    const q = state.searchQuery.trim();
+    const visibleMovies = MOVIES.filter((m) => {
+      if (!q) return true;
+      // Also keep selected movie or match by movie fields; if query matches a theater/zone, still show all movies
+      const matchesMovie = matchesSearch([m.title, m.enTitle, ...m.genres, ...m.formats], q);
+      const matchesAnyTheater = THEATERS.some((t) =>
+        matchesSearch([t.name, t.district, t.zone, t.mrt, BRANDS[t.brand].name], q)
+      );
+      return matchesMovie || matchesAnyTheater;
+    });
+
+    els.movieCountPill.textContent = `共 ${visibleMovies.length} 部熱映電影`;
+
+    if (visibleMovies.length === 0) {
+      els.movieGrid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <h3>找不到符合「${escapeHtml(q)}」的電影或影城</h3>
+          <p>請嘗試其他關鍵字（如：威秀、板橋、IMAX、星際）。</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (!visibleMovies.some((m) => m.id === state.selectedMovieId)) {
+      state.selectedMovieId = visibleMovies[0].id;
+    }
+
+    els.movieGrid.innerHTML = visibleMovies
+      .map((m) => {
+        const isSelected = m.id === state.selectedMovieId;
+        const formatBadges = m.formats
+          .map((f) => {
+            const meta = FORMAT_META[f];
+            return `<span class="fmt-badge ${meta.badgeClass}">${escapeHtml(f)}</span>`;
+          })
+          .join("");
+
+        return `
+          <button type="button" class="movie-card ${isSelected ? "is-selected" : ""}" data-movie-id="${m.id}" role="option" aria-selected="${isSelected}">
+            <div class="movie-poster" style="background: ${m.posterTheme};">
+              <img class="movie-poster-img" src="${escapeHtml(m.posterImage)}" alt="${escapeHtml(m.title)} 電影海報" loading="lazy" />
+              <div class="poster-top-badges">
+                <span class="poster-tag">${escapeHtml(m.posterTag)}</span>
+                <span class="poster-score">★ ${escapeHtml(m.score)}</span>
+              </div>
+              <span class="poster-bottom-en">${escapeHtml(m.enTitle)}</span>
+            </div>
+            <div class="movie-card-body">
+              <h3 class="movie-card-title">${escapeHtml(m.title)}</h3>
+              <div class="movie-card-meta">
+                <span class="rating-badge" style="color: ${m.ratingColor};">${escapeHtml(m.rating)}</span>
+                <span>${m.runtime} 分鐘</span>
+              </div>
+              <div class="movie-card-formats">${formatBadges}</div>
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function getFilteredMovieShowtimes(movie) {
+    const allShowtimes = getShowtimes(state.dateOffset).filter((s) => s.movieId === movie.id);
+    const theaterById = Object.fromEntries(THEATERS.map((t) => [t.id, t]));
+    const q = state.searchQuery.trim();
+    const movieTextMatched =
+      q && matchesSearch([movie.title, movie.enTitle, ...movie.genres], q);
+
+    return allShowtimes.filter((s) => {
+      const theater = theaterById[s.theaterId];
+      if (!theater) return false;
+      if (state.favOnly && !state.favorites.includes(theater.id)) return false;
+      if (state.hidePast && isShowtimePast(s)) return false;
+      if (!matchesZone(theater, state.zoneFilter)) return false;
+      if (state.brandFilter !== "all" && theater.brand !== state.brandFilter) return false;
+      if (state.formatFilter !== "all" && s.format !== state.formatFilter) return false;
+      if (state.periodFilter !== "all" && s.period !== state.periodFilter) return false;
+      if (q && !movieTextMatched) {
+        const theaterMatched = matchesSearch(
+          [theater.name, theater.district, theater.zone, theater.mrt, BRANDS[theater.brand].name, s.format],
+          q
+        );
+        if (!theaterMatched) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderSelectedMoviePanel(movie, filteredShowtimes) {
+    const theaterById = Object.fromEntries(THEATERS.map((t) => [t.id, t]));
+    const upcoming = filteredShowtimes
+      .filter((s) => !isShowtimePast(s))
+      .sort((a, b) => a.startMinutes - b.startMinutes);
+
+    const uniqueTheatersCount = new Set(filteredShowtimes.map((s) => s.theaterId)).size;
+    const minPrice =
+      filteredShowtimes.length > 0
+        ? Math.min(...filteredShowtimes.map((s) => s.pricing.displayMinPrice))
+        : null;
+
+    const nextFour = upcoming.slice(0, 4);
+
+    const nextUpHtml =
+      nextFour.length > 0
+        ? nextFour
+            .map((s) => {
+              const t = theaterById[s.theaterId];
+              const diff = s.startMinutes - getCurrentAnchorMinutes();
+              const isUrgent = state.dateOffset === 0 && diff >= 0 && diff <= 40;
+              const fmtMeta = FORMAT_META[s.format];
+              return `
+                <button type="button" class="next-up-card" data-showtime-id="${s.id}">
+                  <div class="next-up-top">
+                    <span class="next-up-time">${s.startTime}</span>
+                    <span class="countdown-pill ${isUrgent ? "is-urgent" : ""}">${escapeHtml(formatCountdown(s.startMinutes))}</span>
+                  </div>
+                  <div class="next-up-theater">${escapeHtml(t.name)}</div>
+                  <div class="next-up-meta">
+                    <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
+                    <span class="next-up-price">NT$ ${s.pricing.displayMinPrice} 起</span>
+                  </div>
+                </button>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state" style="padding: 18px;">目前篩選條件下沒有即將開演的場次，可嘗試調整時段或關閉「隱藏已開演場次」。</div>`;
+
+    els.selectedMoviePanel.innerHTML = `
+      <div class="selected-movie-top">
+        <div class="selected-movie-hero-left">
+          <img class="selected-movie-poster" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)} 電影海報" />
+          <div class="selected-movie-info">
+            <div class="selected-movie-kicker">
+              <span>正在比對場次</span>
+              <span>•</span>
+              <span>${escapeHtml(movie.genres.join(" / "))}</span>
+              <span>•</span>
+              <span>導演：${escapeHtml(movie.director)}</span>
+            </div>
+            <h2 class="selected-movie-title">${escapeHtml(movie.title)}</h2>
+            <div class="selected-movie-en">${escapeHtml(movie.enTitle)} ｜ ${escapeHtml(movie.rating)} ｜ 片長 ${movie.runtime} 分鐘${movie.runtimeSurcharge ? `（片長加價 +$${movie.runtimeSurcharge}）` : ""}</div>
+            <p class="selected-movie-summary">${escapeHtml(movie.summary)}</p>
+          </div>
+        </div>
+        <div class="selected-movie-stats">
+          <div class="stat-box">
+            <div class="stat-box-label">符合影城</div>
+            <div class="stat-box-val">${uniqueTheatersCount} 家</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">可選場次</div>
+            <div class="stat-box-val">${filteredShowtimes.length} 場</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">最低參考票價</div>
+            <div class="stat-box-val highlight">${minPrice !== null ? `$${minPrice} 起` : "—"}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="next-up-section">
+        <div class="next-up-header">
+          <h3 class="next-up-title">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>最快開演場次推薦（點擊可試算票價並前往官網選位）</span>
+          </h3>
+        </div>
+        <div class="next-up-grid">${nextUpHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderFilterChips(movie) {
+    els.filterZoneRow.innerHTML = ZONES.map((z) => {
+      const active = state.zoneFilter === z.id ? "is-active" : "";
+      return `<button type="button" class="filter-chip ${active}" data-filter-type="zone" data-value="${z.id}">${escapeHtml(z.label)}</button>`;
+    }).join("");
+
+    const brandOptions = [{ id: "all", label: "全部品牌" }].concat(
+      Object.values(BRANDS).map((b) => ({ id: b.id, label: b.name }))
+    );
+    els.filterBrandRow.innerHTML = brandOptions
+      .map((b) => {
+        const active = state.brandFilter === b.id ? "is-active" : "";
+        return `<button type="button" class="filter-chip ${active}" data-filter-type="brand" data-value="${b.id}">${escapeHtml(b.label)}</button>`;
+      })
+      .join("");
+
+    const formatOptions = [{ id: "all", label: "全部規格" }].concat(
+      movie.formats.map((f) => ({ id: f, label: FORMAT_META[f].label }))
+    );
+    if (state.formatFilter !== "all" && !movie.formats.includes(state.formatFilter)) {
+      state.formatFilter = "all";
+    }
+    els.filterFormatRow.innerHTML = formatOptions
+      .map((f) => {
+        const active = state.formatFilter === f.id ? "is-active" : "";
+        return `<button type="button" class="filter-chip ${active}" data-filter-type="format" data-value="${f.id}">${escapeHtml(f.label)}</button>`;
+      })
+      .join("");
+
+    els.filterPeriodRow.innerHTML = PERIODS.map((p) => {
+      const active = state.periodFilter === p.id ? "is-active" : "";
+      return `<button type="button" class="filter-chip ${active}" data-filter-type="period" data-value="${p.id}">${escapeHtml(p.label)}</button>`;
+    }).join("");
+
+    els.sortSelect.value = state.sortBy;
+  }
+
+  function renderTheaterComparisonList(movie, filteredShowtimes) {
+    const groupedMap = new Map();
+
+    filteredShowtimes.forEach((s) => {
+      if (!groupedMap.has(s.theaterId)) {
+        groupedMap.set(s.theaterId, []);
+      }
+      groupedMap.get(s.theaterId).push(s);
+    });
+
+    const theaterGroups = Array.from(groupedMap.entries()).map(([theaterId, list]) => {
+      const theater = THEATERS.find((t) => t.id === theaterId);
+      const sortedList = list.slice().sort((a, b) => a.startMinutes - b.startMinutes);
+      const upcomingList = sortedList.filter((s) => !isShowtimePast(s));
+      const soonestMinutes =
+        upcomingList.length > 0
+          ? upcomingList[0].startMinutes
+          : sortedList[0].startMinutes + 2000;
+      const minPrice = Math.min(...sortedList.map((s) => s.pricing.displayMinPrice));
+      return {
+        theater,
+        showtimes: sortedList,
+        soonestMinutes,
+        minPrice
+      };
+    });
+
+    theaterGroups.sort((a, b) => {
+      if (state.sortBy === "cheapest") {
+        return a.minPrice - b.minPrice || a.soonestMinutes - b.soonestMinutes;
+      }
+      if (state.sortBy === "zone") {
+        return a.theater.zone.localeCompare(b.theater.zone, "zh-Hant") || a.soonestMinutes - b.soonestMinutes;
+      }
+      return a.soonestMinutes - b.soonestMinutes;
+    });
+
+    els.resultsSummary.textContent = `顯示 ${theaterGroups.length} 間雙北影城、共 ${filteredShowtimes.length} 個場次（點擊任一場次試算票價＆跳轉官網看座位）`;
+
+    if (theaterGroups.length === 0) {
+      els.theaterResultsList.innerHTML = `
+        <div class="empty-state">
+          <h3>找不到符合條件的場次</h3>
+          <p>請嘗試放寬地區、規格或時段篩選，或點擊「重設篩選」。</p>
+        </div>
+      `;
+      return;
+    }
+
+    els.theaterResultsList.innerHTML = theaterGroups
+      .map(({ theater, showtimes, minPrice }) => {
+        const brand = BRANDS[theater.brand];
+        const isFav = state.favorites.includes(theater.id);
+
+        // Group showtimes inside theater by format
+        const byFormat = new Map();
+        showtimes.forEach((s) => {
+          if (!byFormat.has(s.format)) byFormat.set(s.format, []);
+          byFormat.get(s.format).push(s);
+        });
+
+        const firstUpcomingId = (showtimes.find((s) => !isShowtimePast(s)) || {}).id;
+
+        const formatRowsHtml = Array.from(byFormat.entries())
+          .map(([fmt, items]) => {
+            const fmtMeta = FORMAT_META[fmt];
+            const fmtFullPrice = items[0].pricing.adultFull;
+            const pillsHtml = items
+              .map((s) => {
+                const past = isShowtimePast(s);
+                const diff = s.startMinutes - getCurrentAnchorMinutes();
+                const urgent = state.dateOffset === 0 && !past && diff <= 40;
+                const isNext = s.id === firstUpcomingId;
+
+                let tagHtml = `<span class="st-sub-text">~${s.endTime} 散場</span>`;
+                if (past) {
+                  tagHtml = `<span class="st-tag past">已開演</span>`;
+                } else if (urgent) {
+                  tagHtml = `<span class="st-tag urgent">${diff}分後</span>`;
+                } else if (s.pricing.isEarlyBird) {
+                  tagHtml = `<span class="st-tag early">早場價</span>`;
+                }
+
+                return `
+                  <button
+                    type="button"
+                    class="showtime-pill ${past ? "is-past" : ""} ${isNext ? "is-next" : ""}"
+                    data-showtime-id="${s.id}"
+                    title="點擊查看票價試算與官方選位連結"
+                  >
+                    <div class="st-top">
+                      <span class="st-time">${s.startTime}</span>
+                      <span class="st-price">$${s.pricing.displayMinPrice}</span>
+                    </div>
+                    <div class="st-sub">
+                      <span>${escapeHtml(s.hallLabel)}</span>
+                      ${tagHtml}
+                    </div>
+                  </button>
+                `;
+              })
+              .join("");
+
+            return `
+              <div class="format-group-row">
+                <div class="format-group-label">
+                  <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
+                  <span class="format-group-price">全票 $${fmtFullPrice}</span>
+                </div>
+                <div class="showtime-pills-wrap">${pillsHtml}</div>
+              </div>
+            `;
+          })
+          .join("");
+
+        return `
+          <article class="theater-result-card">
+            <div class="theater-card-head">
+              <div>
+                <div class="theater-title-row">
+                  <span class="brand-dot" style="background: ${brand.color};"></span>
+                  <h3 class="theater-name">${escapeHtml(theater.name)}</h3>
+                  <span class="zone-pill">${escapeHtml(theater.district)} · ${escapeHtml(theater.zone)}</span>
+                </div>
+                <div class="theater-subinfo">
+                  <span>🚇 ${escapeHtml(theater.mrt)}</span>
+                  <span>📍 ${escapeHtml(theater.address)}</span>
+                </div>
+              </div>
+              <div class="theater-head-actions">
+                <span class="price-ref-pill">本片 $${minPrice} 起</span>
+                <button type="button" class="btn-fav ${isFav ? "is-fav" : ""}" data-fav-theater="${theater.id}">
+                  ${isFav ? "★ 已收藏" : "☆ 收藏"}
+                </button>
+                <a class="btn-official-link" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
+                  官網查座位 ↗
+                </a>
+              </div>
+            </div>
+            <div class="format-rows">${formatRowsHtml}</div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderTheaterDirectoryView() {
+    els.theaterViewZoneRow.innerHTML = ZONES.map((z) => {
+      const active = state.theaterViewZone === z.id ? "is-active" : "";
+      return `<button type="button" class="filter-chip ${active}" data-tv-filter="zone" data-value="${z.id}">${escapeHtml(z.label)}</button>`;
+    }).join("");
+
+    const brandOptions = [{ id: "all", label: "全部品牌" }].concat(
+      Object.values(BRANDS).map((b) => ({ id: b.id, label: b.name }))
+    );
+    els.theaterViewBrandRow.innerHTML = brandOptions
+      .map((b) => {
+        const active = state.theaterViewBrand === b.id ? "is-active" : "";
+        return `<button type="button" class="filter-chip ${active}" data-tv-filter="brand" data-value="${b.id}">${escapeHtml(b.label)}</button>`;
+      })
+      .join("");
+
+    const q = state.searchQuery.trim();
+    const filteredTheaters = THEATERS.filter((t) => {
+      if (state.favOnly && !state.favorites.includes(t.id)) return false;
+      if (!matchesZone(t, state.theaterViewZone)) return false;
+      if (state.theaterViewBrand !== "all" && t.brand !== state.theaterViewBrand) return false;
+      if (q) {
+        return matchesSearch([t.name, t.district, t.zone, t.mrt, BRANDS[t.brand].name], q);
+      }
+      return true;
+    });
+
+    els.theaterDirCountPill.textContent = `${filteredTheaters.length} 間雙北影城`;
+
+    if (filteredTheaters.length === 0) {
+      els.theaterDirectoryGrid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <h3>沒有符合條件的影城</h3>
+          <p>請調整地區、品牌篩選，或取消「只看收藏影城」。</p>
+        </div>
+      `;
+      els.theaterScheduleDetail.innerHTML = "";
+      return;
+    }
+
+    if (!filteredTheaters.some((t) => t.id === state.selectedTheaterId)) {
+      state.selectedTheaterId = filteredTheaters[0].id;
+    }
+
+    els.theaterDirectoryGrid.innerHTML = filteredTheaters
+      .map((t) => {
+        const brand = BRANDS[t.brand];
+        const isSelected = t.id === state.selectedTheaterId;
+        const isFav = state.favorites.includes(t.id);
+        const fmtBadges = t.formats
+          .map((f) => `<span class="fmt-badge ${FORMAT_META[f].badgeClass}">${escapeHtml(f)}</span>`)
+          .join("");
+
+        return `
+          <button type="button" class="theater-dir-card ${isSelected ? "is-selected" : ""}" data-select-theater="${t.id}">
+            <div class="theater-title-row">
+              <span class="brand-dot" style="background: ${brand.color};"></span>
+              <strong style="font-size: 14.5px;">${escapeHtml(t.name)}</strong>
+              ${isFav ? '<span style="color:#f59e0b; margin-left:auto;">★</span>' : ""}
+            </div>
+            <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(t.zone)} · 2D 全票 $${t.baseAdultPrice}</div>
+            <div class="movie-card-formats">${fmtBadges}</div>
+          </button>
+        `;
+      })
+      .join("");
+
+    renderSingleTheaterSchedule(
+      filteredTheaters.find((t) => t.id === state.selectedTheaterId) || filteredTheaters[0]
+    );
+  }
+
+  function renderSingleTheaterSchedule(theater) {
+    const brand = BRANDS[theater.brand];
+    const isFav = state.favorites.includes(theater.id);
+    const dayShowtimes = getShowtimes(state.dateOffset).filter((s) => {
+      if (s.theaterId !== theater.id) return false;
+      if (state.hidePast && isShowtimePast(s)) return false;
+      return true;
+    });
+
+    const movieBlocksHtml = MOVIES.map((movie) => {
+      const list = dayShowtimes
+        .filter((s) => s.movieId === movie.id)
+        .sort((a, b) => a.startMinutes - b.startMinutes);
+      if (list.length === 0) return "";
+
+      const byFormat = new Map();
+      list.forEach((s) => {
+        if (!byFormat.has(s.format)) byFormat.set(s.format, []);
+        byFormat.get(s.format).push(s);
+      });
+
+      const formatRows = Array.from(byFormat.entries())
+        .map(([fmt, items]) => {
+          const fmtMeta = FORMAT_META[fmt];
+          const pills = items
+            .map((s) => {
+              const past = isShowtimePast(s);
+              return `
+                <button type="button" class="showtime-pill ${past ? "is-past" : ""}" data-showtime-id="${s.id}">
+                  <div class="st-top">
+                    <span class="st-time">${s.startTime}</span>
+                    <span class="st-price">$${s.pricing.displayMinPrice}</span>
+                  </div>
+                  <div class="st-sub">
+                    <span>${escapeHtml(s.hallLabel)}</span>
+                    <span>~${s.endTime}</span>
+                  </div>
+                </button>
+              `;
+            })
+            .join("");
+          return `
+            <div class="format-group-row">
+              <div class="format-group-label">
+                <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
+                <span class="format-group-price">全票 $${items[0].pricing.adultFull}</span>
+              </div>
+              <div class="showtime-pills-wrap">${pills}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="theater-movie-block">
+          <div class="theater-movie-head">
+            <div class="theater-movie-title-wrap">
+              <img class="theater-movie-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" loading="lazy" />
+              <div>
+                <h3 class="theater-movie-title">${escapeHtml(movie.title)}</h3>
+                <span style="font-size: 12px; color: var(--text-muted);">${escapeHtml(movie.rating)} · ${movie.runtime} 分鐘 · ${escapeHtml(movie.genres.join(" / "))}</span>
+              </div>
+            </div>
+          </div>
+          ${formatRows}
+        </div>
+      `;
+    }).join("");
+
+    els.theaterScheduleDetail.innerHTML = `
+      <div class="theater-card-head">
+        <div>
+          <div class="theater-title-row">
+            <span class="brand-dot" style="background: ${brand.color};"></span>
+            <h2 class="theater-name" style="font-size: 20px;">${escapeHtml(theater.name)}</h2>
+            <span class="zone-pill">${escapeHtml(theater.district)}</span>
+          </div>
+          <div class="theater-subinfo">
+            <span>🚇 ${escapeHtml(theater.mrt)}</span>
+            <span>📍 ${escapeHtml(theater.address)}</span>
+            <span>💳 ${escapeHtml(brand.cardHint)}</span>
+          </div>
+        </div>
+        <div class="theater-head-actions">
+          <button type="button" class="btn-fav ${isFav ? "is-fav" : ""}" data-fav-theater="${theater.id}">
+            ${isFav ? "★ 已收藏" : "☆ 收藏"}
+          </button>
+          <a class="btn-official-link" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
+            前往官網訂票頁 ↗
+          </a>
+        </div>
+      </div>
+      ${movieBlocksHtml || '<div class="empty-state" style="margin-top:16px;">本日此時段暫無剩餘未開演場次，可取消勾選「隱藏已開演場次」檢視全天時刻表。</div>'}
+    `;
+  }
+
+  function openShowtimeModal(showtimeId) {
+    const showtime = getShowtimes(state.dateOffset).find((s) => s.id === showtimeId);
+    if (!showtime) return;
+
+    state.modalShowtime = showtime;
+    state.modalTicketType = showtime.pricing.earlyBird !== null ? "earlyBird" : "adultFull";
+    state.modalQty = 2;
+    renderModalBody();
+    els.modal.classList.remove("hidden");
+  }
+
+  function closeShowtimeModal() {
+    els.modal.classList.add("hidden");
+    state.modalShowtime = null;
+  }
+
+  function renderModalBody() {
+    const s = state.modalShowtime;
+    if (!s) return;
+
+    const movie = MOVIES.find((m) => m.id === s.movieId);
+    const theater = THEATERS.find((t) => t.id === s.theaterId);
+    const brand = BRANDS[theater.brand];
+    const fmtMeta = FORMAT_META[s.format];
+    const dateInfo = getDateInfo(s.dateOffset);
+    const p = s.pricing;
+
+    const ticketOptions = [
+      { id: "adultFull", label: "一般全票", price: p.adultFull, enabled: true },
+      {
+        id: "earlyBird",
+        label: "早場優惠 (<12:00)",
+        price: p.earlyBird,
+        enabled: p.earlyBird !== null
+      },
+      { id: "student", label: "學生／軍警優待", price: p.student, enabled: true },
+      { id: "concession", label: "愛心／敬老半價", price: p.concession, enabled: true },
+      { id: "cardPromo", label: "聯名卡／會員參考價", price: p.cardPromo, enabled: true }
+    ];
+
+    const selectedOpt =
+      ticketOptions.find((o) => o.id === state.modalTicketType && o.enabled) || ticketOptions[0];
+    state.modalTicketType = selectedOpt.id;
+    const total = selectedOpt.price * state.modalQty;
+
+    const ticketButtonsHtml = ticketOptions
+      .map((opt) => {
+        const active = opt.id === state.modalTicketType ? "is-active" : "";
+        return `
+          <button
+            type="button"
+            class="ticket-type-btn ${active}"
+            data-ticket-type="${opt.id}"
+            ${opt.enabled ? "" : "disabled"}
+          >
+            <span class="tt-name">${escapeHtml(opt.label)}</span>
+            <span class="tt-price">${opt.enabled ? `NT$ ${opt.price}` : "非早場時段"}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    els.modalBody.innerHTML = `
+      <div class="modal-movie-header modal-header-row">
+        <img class="modal-poster-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" />
+        <div>
+          <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
+          <h2 class="modal-title" id="modal-title">${escapeHtml(movie.title)}</h2>
+          <div class="modal-sub">${escapeHtml(theater.name)} · ${escapeHtml(s.hallLabel)}（${escapeHtml(dateInfo.full)}）</div>
+        </div>
+      </div>
+
+      <div class="modal-time-banner">
+        <div>
+          <div style="font-size: 11.5px; color: var(--text-muted);">開演 → 預估散場</div>
+          <div class="modal-big-time">${s.startTime} <span style="font-size: 15px; color: var(--text-muted);">→ ${s.endTime}</span></div>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-size: 12px; color: var(--accent-emerald); font-weight: 700;">${escapeHtml(formatCountdown(s.startMinutes))}</div>
+          <div style="font-size: 12px; color: var(--text-muted);">片長 ${movie.runtime} 分鐘</div>
+        </div>
+      </div>
+
+      <div class="option-c-notice">
+        <strong>如何查看剩餘座位？</strong>（Option C 模式）<br />
+        各家影城即時餘位需直接於官方訂票系統選位確認。可先在下方試算票價，再一鍵跳轉 <strong>${escapeHtml(brand.name)}</strong> 官方頁面查看座位圖。
+      </div>
+
+      <div class="ticket-calc-box">
+        <h3 class="ticket-calc-title">票種明細與張數試算</h3>
+        <div class="ticket-type-list">${ticketButtonsHtml}</div>
+
+        <div class="qty-total-row">
+          <div class="qty-stepper">
+            <span style="font-size: 12.5px; color: var(--text-muted); margin-right: 4px;">張數</span>
+            <button type="button" class="qty-btn" id="btn-qty-minus" aria-label="減少張數">−</button>
+            <span class="qty-val">${state.modalQty}</span>
+            <button type="button" class="qty-btn" id="btn-qty-plus" aria-label="增加張數">+</button>
+          </div>
+          <div class="total-price-readout">
+            <div style="font-size: 11.5px; color: var(--text-muted);">試算參考總價（${escapeHtml(selectedOpt.label)}）</div>
+            <div class="total-amount">NT$ ${total.toLocaleString("zh-TW")}</div>
+          </div>
+        </div>
+
+        <div class="price-breakdown-note">
+          定價結構參考：2D 基本全票 $${theater.baseAdultPrice}
+          ${p.formatSurcharge ? ` + ${fmtMeta.label} 規格加價 $${p.formatSurcharge}` : ""}
+          ${p.runtimeAdd ? ` + 片長加價 $${p.runtimeAdd}` : ""}。
+          ${escapeHtml(brand.cardHint)}。
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <a class="btn-primary-cta" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
+          前往 ${escapeHtml(brand.name)} 官網查看座位與購票 ↗
+        </a>
+        <button type="button" class="btn-secondary-action" id="btn-copy-showtime">
+          複製場次資訊
+        </button>
+      </div>
+    `;
+  }
+
+  function renderAll() {
+    renderTopBar();
+
+    if (state.view === "movie") {
+      renderMovieGrid();
+      const movie = MOVIES.find((m) => m.id === state.selectedMovieId) || MOVIES[0];
+      const filteredShowtimes = getFilteredMovieShowtimes(movie);
+      renderSelectedMoviePanel(movie, filteredShowtimes);
+      renderFilterChips(movie);
+      renderTheaterComparisonList(movie, filteredShowtimes);
+    } else {
+      renderTheaterDirectoryView();
+    }
+  }
+
+  // Event Delegation & Bindings
+  document.addEventListener("click", (e) => {
+    const timeBtn = e.target.closest("[data-time-mode]");
+    if (timeBtn) {
+      state.timeMode = timeBtn.getAttribute("data-time-mode");
+      renderAll();
+      return;
+    }
+
+    const viewBtn = e.target.closest("[data-view]");
+    if (viewBtn) {
+      state.view = viewBtn.getAttribute("data-view");
+      renderAll();
+      return;
+    }
+
+    const dateBtn = e.target.closest("[data-date-offset]");
+    if (dateBtn) {
+      state.dateOffset = Number(dateBtn.getAttribute("data-date-offset"));
+      renderAll();
+      return;
+    }
+
+    const movieCard = e.target.closest("[data-movie-id]");
+    if (movieCard) {
+      state.selectedMovieId = movieCard.getAttribute("data-movie-id");
+      renderAll();
+      return;
+    }
+
+    const filterChip = e.target.closest("[data-filter-type]");
+    if (filterChip) {
+      const type = filterChip.getAttribute("data-filter-type");
+      const val = filterChip.getAttribute("data-value");
+      if (type === "zone") state.zoneFilter = val;
+      if (type === "brand") state.brandFilter = val;
+      if (type === "format") state.formatFilter = val;
+      if (type === "period") state.periodFilter = val;
+      renderAll();
+      return;
+    }
+
+    const tvChip = e.target.closest("[data-tv-filter]");
+    if (tvChip) {
+      const type = tvChip.getAttribute("data-tv-filter");
+      const val = tvChip.getAttribute("data-value");
+      if (type === "zone") state.theaterViewZone = val;
+      if (type === "brand") state.theaterViewBrand = val;
+      renderAll();
+      return;
+    }
+
+    const favBtn = e.target.closest("[data-fav-theater]");
+    if (favBtn) {
+      e.stopPropagation();
+      toggleFavorite(favBtn.getAttribute("data-fav-theater"));
+      return;
+    }
+
+    const selectTheaterCard = e.target.closest("[data-select-theater]");
+    if (selectTheaterCard) {
+      state.selectedTheaterId = selectTheaterCard.getAttribute("data-select-theater");
+      renderAll();
+      return;
+    }
+
+    const showtimeTrigger = e.target.closest("[data-showtime-id]");
+    if (showtimeTrigger) {
+      openShowtimeModal(showtimeTrigger.getAttribute("data-showtime-id"));
+      return;
+    }
+
+    const ticketTypeBtn = e.target.closest("[data-ticket-type]");
+    if (ticketTypeBtn && !ticketTypeBtn.disabled) {
+      state.modalTicketType = ticketTypeBtn.getAttribute("data-ticket-type");
+      renderModalBody();
+      return;
+    }
+
+    if (e.target.id === "btn-qty-minus") {
+      if (state.modalQty > 1) {
+        state.modalQty -= 1;
+        renderModalBody();
+      }
+      return;
+    }
+
+    if (e.target.id === "btn-qty-plus") {
+      if (state.modalQty < 8) {
+        state.modalQty += 1;
+        renderModalBody();
+      }
+      return;
+    }
+
+    if (e.target.id === "btn-copy-showtime" && state.modalShowtime) {
+      const s = state.modalShowtime;
+      const movie = MOVIES.find((m) => m.id === s.movieId);
+      const theater = THEATERS.find((t) => t.id === s.theaterId);
+      const dateInfo = getDateInfo(s.dateOffset);
+      const summary = `${movie.title}｜${theater.name}｜${FORMAT_META[s.format].label}｜${dateInfo.label} ${s.startTime}（~${s.endTime} 散場）｜參考票價 $${s.pricing.displayMinPrice} 起`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(summary).then(
+          () => showToast("已複製場次資訊，快分享給朋友吧！"),
+          () => showToast(summary)
+        );
+      } else {
+        showToast(summary);
+      }
+      return;
+    }
+
+    if (e.target === els.modal || e.target === els.modalCloseBtn) {
+      closeShowtimeModal();
+    }
+  });
+
+  els.btnToggleFavOnly.addEventListener("click", () => {
+    if (!state.favOnly && state.favorites.length === 0) {
+      showToast("請先在影城卡片點選「☆ 收藏」加入常用影城");
+      return;
+    }
+    state.favOnly = !state.favOnly;
+    renderAll();
+  });
+
+  els.searchInput.addEventListener("input", (e) => {
+    state.searchQuery = e.target.value;
+    renderAll();
+  });
+
+  els.btnClearSearch.addEventListener("click", () => {
+    state.searchQuery = "";
+    els.searchInput.value = "";
+    renderAll();
+  });
+
+  els.chkHidePast.addEventListener("change", (e) => {
+    state.hidePast = e.target.checked;
+    renderAll();
+  });
+
+  els.sortSelect.addEventListener("change", (e) => {
+    state.sortBy = e.target.value;
+    renderAll();
+  });
+
+  els.btnResetFilters.addEventListener("click", () => {
+    state.zoneFilter = "all";
+    state.brandFilter = "all";
+    state.formatFilter = "all";
+    state.periodFilter = "all";
+    state.favOnly = false;
+    state.searchQuery = "";
+    els.searchInput.value = "";
+    state.sortBy = "soonest";
+    renderAll();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !els.modal.classList.contains("hidden")) {
+      closeShowtimeModal();
+    }
+  });
+
+  renderAll();
+})();

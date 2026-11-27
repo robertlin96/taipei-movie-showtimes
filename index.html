@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>幕光時刻 CineRadar｜雙北電影時刻表・票價試算・快速找場次</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Demo Info Bar -->
+    <div class="demo-banner">
+      <div class="container demo-banner-inner">
+        <div class="demo-banner-text">
+          <span class="demo-pill">Option C 展示版</span>
+          <span>涵蓋雙北 13 間連鎖影城模擬場次與定價參考；即時剩餘座位與最終結帳價格將導引至各影城官網確認。</span>
+        </div>
+        <div class="time-anchor-control" aria-label="時間基準設定">
+          <span class="time-anchor-label">時間基準：</span>
+          <div class="segmented-mini" role="group" aria-label="切換時間基準">
+            <button type="button" class="seg-btn" id="btn-time-real" data-time-mode="real">目前時間</button>
+            <button type="button" class="seg-btn is-active" id="btn-time-demo" data-time-mode="demo">模擬 12:30</button>
+          </div>
+          <span class="clock-readout" id="clock-readout">12:30</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Header -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand-block">
+          <div class="brand-logo" aria-hidden="true">
+            <span class="logo-ring"></span>
+            <span class="logo-play">▶</span>
+          </div>
+          <div>
+            <h1 class="brand-title">幕光時刻 <span class="brand-en">CineRadar</span></h1>
+            <p class="brand-subtitle">雙北跨影城時刻表比對・票價試算・最快開演推薦</p>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="主要瀏覽模式">
+          <button type="button" class="nav-tab is-active" id="tab-by-movie" data-view="movie">
+            <span class="nav-icon">🎬</span>
+            <span>依電影比對場次</span>
+          </button>
+          <button type="button" class="nav-tab" id="tab-by-theater" data-view="theater">
+            <span class="nav-icon">🏛️</span>
+            <span>依影城看時刻表</span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" class="fav-filter-btn" id="btn-toggle-fav-only" aria-pressed="false">
+            <span class="star-icon">★</span>
+            <span>只看收藏影城</span>
+            <span class="fav-count-badge" id="fav-count-badge">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="container main-content">
+      <!-- Date & Search Bar -->
+      <section class="top-controls-card" aria-label="日期與搜尋">
+        <div class="date-tabs" id="date-tabs" role="tablist" aria-label="選擇觀影日期"></div>
+
+        <div class="search-and-toggles">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="search"
+              id="search-input"
+              placeholder="搜尋電影、影城、行政區或捷運站（如：板橋、IMAX、市政府）"
+              autocomplete="off"
+            />
+            <button type="button" class="clear-search-btn hidden" id="btn-clear-search" aria-label="清除搜尋">✕</button>
+          </div>
+
+          <label class="toggle-chip" for="chk-hide-past">
+            <input type="checkbox" id="chk-hide-past" checked />
+            <span>隱藏已開演場次</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- VIEW 1: Movie-first Comparison -->
+      <section id="view-movie" class="view-section">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">熱映電影選擇</h2>
+            <p class="section-desc">選擇想看的電影，立即比對雙北各影城最快開演場次與參考票價</p>
+          </div>
+          <span class="count-pill" id="movie-count-pill">共 6 部熱映電影</span>
+        </div>
+
+        <div class="movie-grid" id="movie-grid" role="listbox" aria-label="電影清單"></div>
+
+        <!-- Selected Movie Hero & Next Upcoming Strip -->
+        <section class="selected-movie-panel" id="selected-movie-panel" aria-live="polite"></section>
+
+        <!-- Multi-Filter Bar -->
+        <section class="filter-panel" aria-label="場次篩選條件">
+          <div class="filter-group">
+            <span class="filter-label">地區 / 生活圈</span>
+            <div class="chip-row" id="filter-zone-row"></div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">影城品牌</span>
+            <div class="chip-row" id="filter-brand-row"></div>
+          </div>
+
+          <div class="filter-row-split">
+            <div class="filter-group">
+              <span class="filter-label">放映規格</span>
+              <div class="chip-row" id="filter-format-row"></div>
+            </div>
+
+            <div class="filter-group">
+              <span class="filter-label">開演時段</span>
+              <div class="chip-row" id="filter-period-row"></div>
+            </div>
+          </div>
+
+          <div class="filter-footer-bar">
+            <div class="results-summary" id="results-summary">正在計算場次...</div>
+            <div class="sort-and-reset">
+              <label class="sort-label" for="sort-select">排序：</label>
+              <select id="sort-select" class="sort-select">
+                <option value="soonest">最快開演優先</option>
+                <option value="cheapest">最低參考票價優先</option>
+                <option value="zone">依雙北區域分組</option>
+              </select>
+              <button type="button" class="btn-reset-filters" id="btn-reset-filters">重設篩選</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Theater Comparison List -->
+        <section class="theater-results-list" id="theater-results-list"></section>
+      </section>
+
+      <!-- VIEW 2: Theater-first Schedule -->
+      <section id="view-theater" class="view-section hidden">
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">雙北影城總覽</h2>
+            <p class="section-desc">選擇一家影城查看當日全片單時刻表，點擊 ★ 可加入常用影城收藏</p>
+          </div>
+          <span class="count-pill" id="theater-dir-count-pill">13 間雙北影城</span>
+        </div>
+
+        <div class="filter-panel compact">
+          <div class="filter-group">
+            <span class="filter-label">快速篩選地區</span>
+            <div class="chip-row" id="theater-view-zone-row"></div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label">品牌篩選</span>
+            <div class="chip-row" id="theater-view-brand-row"></div>
+          </div>
+        </div>
+
+        <div class="theater-directory-grid" id="theater-directory-grid"></div>
+
+        <section class="theater-schedule-detail" id="theater-schedule-detail"></section>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>幕光時刻 CineRadar</strong>｜雙北電影時刻表 Option C 前端原型
+          <p class="footer-note">
+            場次時間與票價優惠試算僅供展示參考；實際開演時間、即時剩餘座位與銀行信用卡優惠，請以各影城官方網站及現場公告為準。
+          </p>
+        </div>
+        <div class="footer-links">
+          <a href="https://www.vscinemas.com.tw/" target="_blank" rel="noopener noreferrer">威秀影城 ↗</a>
+          <a href="https://www.showtimes.com.tw/" target="_blank" rel="noopener noreferrer">秀泰影城 ↗</a>
+          <a href="https://www.ambassador.com.tw/" target="_blank" rel="noopener noreferrer">國賓影城 ↗</a>
+          <a href="https://www.miramarcinemas.tw/" target="_blank" rel="noopener noreferrer">美麗華影城 ↗</a>
+          <a href="https://www.centuryasia.com.tw/" target="_blank" rel="noopener noreferrer">喜樂時代 ↗</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Showtime Detail & Price Calculator Modal -->
+  <div class="modal-backdrop hidden" id="showtime-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close-btn" id="modal-close-btn" aria-label="關閉視窗">✕</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
