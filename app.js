@@ -316,7 +316,7 @@
       els.movieGrid.innerHTML = `
         <div class="empty-state" style="grid-column: 1 / -1;">
           <h3>找不到符合「${escapeHtml(q)}」的電影或影城</h3>
-          <p>請嘗試其他關鍵字（如：威秀、板橋、IMAX、星際）。</p>
+          <p>請嘗試其他關鍵字（如：威秀、板橋、IMAX、哥吉拉）。</p>
         </div>
       `;
       return;
@@ -958,6 +958,9 @@
     if (state.view === "movie") {
       renderMovieGrid();
       const movie = MOVIES.find((m) => m.id === state.selectedMovieId) || MOVIES[0];
+      if (state.formatFilter !== "all" && !movie.formats.includes(state.formatFilter)) {
+        state.formatFilter = "all";
+      }
       const filteredShowtimes = getFilteredMovieShowtimes(movie);
       renderSelectedMoviePanel(movie, filteredShowtimes);
       renderFilterChips(movie);
