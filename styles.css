@@ -1,11 +1,11 @@
 :root {
   --bg-base: #090c12;
-  --bg-elevated: #111622;
-  --bg-card: #161c2c;
-  --bg-card-hover: #1b2336;
-  --bg-subtle: #1e273b;
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
+  --bg-elevated: rgba(15, 20, 32, 0.78);
+  --bg-card: rgba(20, 26, 42, 0.80);
+  --bg-card-hover: rgba(27, 35, 54, 0.88);
+  --bg-subtle: rgba(30, 39, 59, 0.86);
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.30);
 
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
@@ -40,14 +40,34 @@ html {
 }
 
 body {
+  position: relative;
   margin: 0;
   font-family: var(--font-sans);
-  background: radial-gradient(circle at 12% 0%, rgba(245, 158, 11, 0.08), transparent 36%),
-              radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.08), transparent 34%),
-              var(--bg-base);
+  background-color: var(--bg-base);
   color: var(--text-primary);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(8, 10, 16, 0.44) 0%,
+      rgba(8, 10, 16, 0.56) 45%,
+      rgba(8, 10, 16, 0.64) 100%
+    ),
+    radial-gradient(circle at 72% 72%, rgba(245, 158, 11, 0.14), transparent 55%),
+    url("assets/bg/cinema-popcorn-bg.jpg");
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
 }
 
 .hidden {
@@ -63,7 +83,8 @@ body {
 
 /* Demo Banner */
 .demo-banner {
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), rgba(56, 189, 248, 0.08));
+  background: linear-gradient(90deg, rgba(18, 14, 20, 0.84), rgba(14, 18, 30, 0.84));
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
   color: var(--text-secondary);
@@ -287,6 +308,7 @@ body {
   flex-direction: column;
   gap: 14px;
   background: var(--bg-elevated);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 14px 16px;
@@ -842,7 +864,8 @@ body {
 
 /* Selected Movie Hero + Next Up Strip */
 .selected-movie-panel {
-  background: linear-gradient(135deg, rgba(22, 28, 44, 0.96), rgba(15, 20, 32, 0.98));
+  background: linear-gradient(135deg, rgba(20, 26, 42, 0.84), rgba(13, 18, 30, 0.88));
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   padding: 20px;
@@ -1030,6 +1053,7 @@ body {
 /* Filter Panel */
 .filter-panel {
   background: var(--bg-elevated);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 16px 18px;
@@ -1155,6 +1179,7 @@ body {
 
 .theater-result-card {
   background: var(--bg-card);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 18px;
