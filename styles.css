@@ -505,9 +505,9 @@ body {
   justify-content: space-between;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .date-tabs {
-    grid-template-columns: repeat(7, minmax(108px, 1fr));
+    grid-template-columns: repeat(7, minmax(100px, 1fr));
     overflow-x: auto;
     padding-bottom: 4px;
   }
