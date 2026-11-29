@@ -284,20 +284,147 @@ body {
 
 .top-controls-card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 14px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: 12px 16px;
+  padding: 14px 16px;
   margin-bottom: 24px;
 }
 
-.date-tabs {
+.date-navigator {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.date-nav-header {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.date-nav-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.date-nav-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.date-nav-active-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-amber);
+  background: var(--accent-amber-soft);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.date-nav-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.week-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.week-tab {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.week-tab:hover {
+  color: var(--text-primary);
+}
+
+.week-tab.is-active {
+  background: var(--bg-subtle);
+  color: var(--accent-amber);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.date-quick-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.day-nav-btn {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.day-nav-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.day-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.day-nav-btn.is-today-btn {
+  color: var(--accent-sky);
+  border-color: rgba(56, 189, 248, 0.25);
+}
+
+.date-picker-input {
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 8px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.date-picker-input:focus {
+  outline: none;
+  border-color: var(--accent-amber);
+}
+
+.date-tabs {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -305,15 +432,16 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 2px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  padding: 7px 14px;
+  padding: 8px 11px;
   color: var(--text-secondary);
   font-family: inherit;
   cursor: pointer;
   transition: all 0.16s ease;
-  min-width: 104px;
+  min-width: 0;
 }
 
 .date-tab:hover {
@@ -326,9 +454,18 @@ body {
   color: var(--text-primary);
 }
 
+.date-tab-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+}
+
 .date-tab-main {
   font-size: 13px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .date-tab-sub {
@@ -336,8 +473,26 @@ body {
   color: var(--text-muted);
 }
 
+.date-tab.is-weekend .date-tab-sub {
+  color: #fda4af;
+}
+
 .date-tab.is-active .date-tab-sub {
   color: #fcd34d;
+}
+
+.date-tab-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.weekend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-rose);
+  flex-shrink: 0;
 }
 
 .search-and-toggles {
@@ -345,8 +500,17 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  flex: 1;
-  justify-content: flex-end;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  justify-content: space-between;
+}
+
+@media (max-width: 900px) {
+  .date-tabs {
+    grid-template-columns: repeat(7, minmax(108px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
 }
 
 .search-box {

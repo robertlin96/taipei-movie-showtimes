@@ -386,18 +386,28 @@
     return "latenight";                           // >= 22:00
   }
 
-  function calculatePricing(theater, movie, format, startMinutes) {
+  const MAX_DAYS = 28; // 今天起往後推 4 週（28 天）
+
+  function getTargetDate(dateOffset) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + Number(dateOffset || 0));
+    return d;
+  }
+
+  function calculatePricing(theater, movie, format, startMinutes, isWeekend) {
     const fmt = FORMAT_META[format] || FORMAT_META["2D"];
     const runtimeAdd = movie.runtimeSurcharge || 0;
+    const weekendAdd = isWeekend ? 10 : 0;
     const isEarlyBird = startMinutes < 12 * 60;
 
-    const adultFull = theater.baseAdultPrice + fmt.surcharge + runtimeAdd;
+    const adultFull = theater.baseAdultPrice + fmt.surcharge + runtimeAdd + weekendAdd;
     const earlyBird = isEarlyBird
       ? Math.max(210, adultFull - theater.earlyDiscount)
       : null;
     const student = adultFull - theater.studentDiscount;
     const concession = Math.round(adultFull * 0.5); // 愛心/敬老法定半價參考
-    const cardPromo = Math.max(200, Math.round(adultFull * 0.68 / 10) * 10);
+    const cardPromo = Math.max(200, Math.round((adultFull * (isWeekend ? 0.75 : 0.68)) / 10) * 10);
 
     // The lowest standard available public reference price for this showtime
     const displayMinPrice = earlyBird !== null ? earlyBird : adultFull;
@@ -410,6 +420,8 @@
       cardPromo,
       displayMinPrice,
       isEarlyBird,
+      isWeekend,
+      weekendAdd,
       runtimeAdd,
       formatSurcharge: fmt.surcharge
     };
@@ -417,6 +429,11 @@
 
   function generateShowtimesForDate(dateOffset) {
     const showtimes = [];
+    const targetDate = getTargetDate(dateOffset);
+    const dayOfWeek = targetDate.getDay(); // 0=Sun .. 6=Sat
+    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+    const isFriOrWeekend = isWeekend || dayOfWeek === 5;
+    const weekIndex = Math.floor(dateOffset / 7); // 0..3
 
     THEATERS.forEach((theater) => {
       MOVIES.forEach((movie) => {
@@ -425,19 +442,21 @@
         if (supportedFormats.length === 0) return;
 
         supportedFormats.forEach((format) => {
-          const seed = hashCode(`${dateOffset}|${theater.id}|${movie.id}|${format}`);
+          const seed = hashCode(`${dateOffset}|${dayOfWeek}|${theater.id}|${movie.id}|${format}`);
 
-          // Not every format plays at every theater for every non-blockbuster movie
-          if (format !== "2D" && movie.id === "mv-ebenezer" && seed % 3 === 0) return;
+          // Slightly adjust special-format screening availability across weeks 1-4
+          if (format !== "2D" && movie.id === "mv-ebenezer" && (seed + weekIndex) % 3 === 0) return;
           if (movie.id === "mv-dune-part-two" && format === "4DX" && theater.id === "vs-linkou") return;
+          if (weekIndex >= 2 && format === "4DX" && movie.id === "mv-dune-part-two" && seed % 2 === 0) return;
 
           // Build realistic daily showtime slots
           const slots = [];
           if (format === "2D") {
-            const firstSlot = 9 * 60 + 30 + (seed % 5) * 15; // 09:30 ~ 10:30
+            const firstSlot = (isWeekend ? 9 * 60 + 10 : 9 * 60 + 35) + (seed % 5) * 15;
+            const lastCutoff = isFriOrWeekend ? 23 * 60 + 35 : 22 * 60 + 45;
             const interval = Math.max(145, movie.runtime + 32);
             let cur = firstSlot;
-            while (cur <= 22 * 60 + 50) {
+            while (cur <= lastCutoff) {
               if (!(movie.id === "mv-ebenezer" && cur < 10 * 60 + 30)) {
                 slots.push(cur);
               }
@@ -448,6 +467,7 @@
             const baseStarts = [10 * 60 + 20, 13 * 60 + 35, 16 * 60 + 45, 19 * 60 + 50, 22 * 60 + 20];
             baseStarts.forEach((base, idx) => {
               if ((seed + idx) % 4 === 0 && idx === 0) return; // vary morning special slot
+              if (!isFriOrWeekend && idx === 4 && (seed % 2 === 0)) return; // fewer weekday midnight special slots
               if (movie.id === "mv-ebenezer" && idx === 0) return;
               if (movie.id === "mv-spirited-away" && idx === 4) return; // family film skips midnight
               const jitter = (((seed >> (idx * 2)) % 5) - 2) * 10;
@@ -457,7 +477,7 @@
 
           slots.forEach((startMinutes, idx) => {
             const endMinutes = startMinutes + movie.runtime;
-            const pricing = calculatePricing(theater, movie, format, startMinutes);
+            const pricing = calculatePricing(theater, movie, format, startMinutes, isWeekend);
             const hallNum = ((seed + idx) % 9) + 1;
             const hallLabel =
               format === "2D"
@@ -488,10 +508,12 @@
   }
 
   window.CineRadarData = {
+    MAX_DAYS,
     BRANDS,
     FORMAT_META,
     THEATERS,
     MOVIES,
+    getTargetDate,
     generateShowtimesForDate,
     minutesToHHMM
   };

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const { BRANDS, FORMAT_META, THEATERS, MOVIES, generateShowtimesForDate, minutesToHHMM } =
+  const { MAX_DAYS, BRANDS, FORMAT_META, THEATERS, MOVIES, getTargetDate, generateShowtimesForDate, minutesToHHMM } =
     window.CineRadarData;
 
   const STORAGE_KEY_FAVS = "cineradar_fav_theaters_v1";
@@ -28,7 +28,8 @@
 
   const state = {
     view: "movie",               // "movie" | "theater"
-    dateOffset: 0,               // 0 = today, 1 = tomorrow, 2 = day after
+    dateOffset: 0,               // 0..27 (4 weeks)
+    selectedWeek: 0,             // 0..3
     timeMode: "demo",            // "real" | "demo" (12:30)
     hidePast: true,
     favOnly: false,
@@ -97,16 +98,25 @@
   }
 
   function getDateInfo(offset) {
-    const d = new Date();
-    d.setDate(d.getDate() + offset);
+    const d = getTargetDate(offset);
     const weekdays = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+    const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const dd = String(d.getDate()).padStart(2, "0");
-    const prefix = offset === 0 ? "今天" : offset === 1 ? "明天" : "後天";
+    const day = d.getDay();
+    const isWeekend = day === 0 || day === 6;
+    const prefix =
+      offset === 0 ? "今天" : offset === 1 ? "明天" : offset === 2 ? "後天" : `${mm}/${dd}`;
+    const label = offset <= 2 ? `${prefix} ${mm}/${dd}` : `${mm}/${dd}`;
     return {
-      label: `${prefix} ${mm}/${dd}`,
-      sub: weekdays[d.getDay()],
-      full: `${mm}/${dd} (${weekdays[d.getDay()]})`
+      offset,
+      isoDate: `${yyyy}-${mm}-${dd}`,
+      mmdd: `${mm}/${dd}`,
+      label,
+      sub: weekdays[day],
+      isWeekend,
+      weekNumber: Math.floor(offset / 7) + 1,
+      full: `${yyyy}/${mm}/${dd} (${weekdays[day]})`
     };
   }
 
@@ -117,7 +127,10 @@
 
   function formatCountdown(startMinutes) {
     if (state.dateOffset > 0) {
-      return state.dateOffset === 1 ? "明天場次" : "後天場次";
+      if (state.dateOffset === 1) return "明天場次";
+      if (state.dateOffset === 2) return "後天場次";
+      const info = getDateInfo(state.dateOffset);
+      return `${state.dateOffset} 天後（${info.mmdd} ${info.sub}）`;
     }
     const diff = startMinutes - getCurrentAnchorMinutes();
     if (diff < 0) return "已開演";
@@ -153,6 +166,12 @@
   // DOM Elements
   const els = {
     dateTabs: document.getElementById("date-tabs"),
+    weekTabs: document.getElementById("week-tabs"),
+    activeDateBadge: document.getElementById("active-date-badge"),
+    btnPrevDay: document.getElementById("btn-prev-day"),
+    btnNextDay: document.getElementById("btn-next-day"),
+    btnToday: document.getElementById("btn-today"),
+    datePickerInput: document.getElementById("date-picker-input"),
     clockReadout: document.getElementById("clock-readout"),
     btnTimeReal: document.getElementById("btn-time-real"),
     btnTimeDemo: document.getElementById("btn-time-demo"),
@@ -197,6 +216,13 @@
     }, 2400);
   }
 
+  function setDateOffset(nextOffset) {
+    const clamped = Math.max(0, Math.min(MAX_DAYS - 1, Number(nextOffset) || 0));
+    state.dateOffset = clamped;
+    state.selectedWeek = Math.floor(clamped / 7);
+    renderAll();
+  }
+
   function renderTopBar() {
     const anchor = getCurrentAnchorMinutes();
     els.clockReadout.textContent = minutesToHHMM(anchor);
@@ -215,15 +241,57 @@
 
     els.btnClearSearch.classList.toggle("hidden", !state.searchQuery);
 
-    // Render date tabs
-    els.dateTabs.innerHTML = [0, 1, 2]
+    const activeDateInfo = getDateInfo(state.dateOffset);
+    const minDateInfo = getDateInfo(0);
+    const maxDateInfo = getDateInfo(MAX_DAYS - 1);
+
+    els.activeDateBadge.textContent = `${activeDateInfo.full} · 第 ${activeDateInfo.weekNumber} 週 · ${activeDateInfo.isWeekend ? "週末場" : "平日場"}`;
+    els.datePickerInput.min = minDateInfo.isoDate;
+    els.datePickerInput.max = maxDateInfo.isoDate;
+    els.datePickerInput.value = activeDateInfo.isoDate;
+    els.btnPrevDay.disabled = state.dateOffset <= 0;
+    els.btnNextDay.disabled = state.dateOffset >= MAX_DAYS - 1;
+    els.btnToday.disabled = state.dateOffset === 0;
+
+    // Render 4 week tabs (Week 1..4)
+    const totalWeeks = Math.ceil(MAX_DAYS / 7);
+    els.weekTabs.innerHTML = Array.from({ length: totalWeeks }, (_, weekIdx) => {
+      const startOff = weekIdx * 7;
+      const endOff = Math.min(MAX_DAYS - 1, startOff + 6);
+      const startInfo = getDateInfo(startOff);
+      const endInfo = getDateInfo(endOff);
+      const active = state.selectedWeek === weekIdx ? "is-active" : "";
+      const title = weekIdx === 0 ? "第1週" : `第${weekIdx + 1}週`;
+      return `
+        <button type="button" class="week-tab ${active}" data-week-index="${weekIdx}" role="tab" aria-selected="${state.selectedWeek === weekIdx}">
+          ${title} (${startInfo.mmdd}–${endInfo.mmdd})
+        </button>
+      `;
+    }).join("");
+
+    // Render 7 day tabs for the active week
+    const weekStart = state.selectedWeek * 7;
+    const weekEnd = Math.min(MAX_DAYS - 1, weekStart + 6);
+    const dayOffsets = [];
+    for (let off = weekStart; off <= weekEnd; off++) {
+      dayOffsets.push(off);
+    }
+
+    els.dateTabs.innerHTML = dayOffsets
       .map((offset) => {
         const info = getDateInfo(offset);
+        const dayShowtimes = getShowtimes(offset);
+        const movieCount = new Set(dayShowtimes.map((s) => s.movieId)).size;
         const active = state.dateOffset === offset ? "is-active" : "";
+        const weekendClass = info.isWeekend ? "is-weekend" : "";
         return `
-          <button type="button" class="date-tab ${active}" data-date-offset="${offset}" role="tab" aria-selected="${state.dateOffset === offset}">
-            <span class="date-tab-main">${escapeHtml(info.label)}</span>
-            <span class="date-tab-sub">${escapeHtml(info.sub)}</span>
+          <button type="button" class="date-tab ${active} ${weekendClass}" data-date-offset="${offset}" role="tab" aria-selected="${state.dateOffset === offset}">
+            <div class="date-tab-top">
+              <span class="date-tab-main">${escapeHtml(info.label)}</span>
+              ${info.isWeekend ? '<span class="weekend-dot" title="週末場次"></span>' : ""}
+            </div>
+            <span class="date-tab-sub">${escapeHtml(info.sub)}${info.isWeekend ? " · 週末" : ""}</span>
+            <span class="date-tab-meta">${movieCount} 部 · ${dayShowtimes.length} 場</span>
           </button>
         `;
       })
@@ -358,13 +426,15 @@
             .join("")
         : `<div class="empty-state" style="padding: 18px;">目前篩選條件下沒有即將開演的場次，可嘗試調整時段或關閉「隱藏已開演場次」。</div>`;
 
+    const activeDateInfo = getDateInfo(state.dateOffset);
+
     els.selectedMoviePanel.innerHTML = `
       <div class="selected-movie-top">
         <div class="selected-movie-hero-left">
           <img class="selected-movie-poster" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)} 電影海報" />
           <div class="selected-movie-info">
             <div class="selected-movie-kicker">
-              <span>正在比對場次</span>
+              <span>正在比對 ${escapeHtml(activeDateInfo.full)} 場次</span>
               <span>•</span>
               <span>${escapeHtml(movie.genres.join(" / "))}</span>
               <span>•</span>
@@ -727,6 +797,8 @@
       `;
     }).join("");
 
+    const activeDateInfo = getDateInfo(state.dateOffset);
+
     els.theaterScheduleDetail.innerHTML = `
       <div class="theater-card-head">
         <div>
@@ -734,6 +806,7 @@
             <span class="brand-dot" style="background: ${brand.color};"></span>
             <h2 class="theater-name" style="font-size: 20px;">${escapeHtml(theater.name)}</h2>
             <span class="zone-pill">${escapeHtml(theater.district)}</span>
+            <span class="zone-pill" style="color: var(--accent-amber);">${escapeHtml(activeDateInfo.full)} 時刻表</span>
           </div>
           <div class="theater-subinfo">
             <span>🚇 ${escapeHtml(theater.mrt)}</span>
@@ -862,7 +935,8 @@
         <div class="price-breakdown-note">
           定價結構參考：2D 基本全票 $${theater.baseAdultPrice}
           ${p.formatSurcharge ? ` + ${fmtMeta.label} 規格加價 $${p.formatSurcharge}` : ""}
-          ${p.runtimeAdd ? ` + 片長加價 $${p.runtimeAdd}` : ""}。
+          ${p.runtimeAdd ? ` + 片長加價 $${p.runtimeAdd}` : ""}
+          ${p.weekendAdd ? ` + 假日加價 $${p.weekendAdd}` : ""}。
           ${escapeHtml(brand.cardHint)}。
         </div>
       </div>
@@ -909,10 +983,20 @@
       return;
     }
 
+    const weekBtn = e.target.closest("[data-week-index]");
+    if (weekBtn) {
+      const nextWeek = Number(weekBtn.getAttribute("data-week-index"));
+      const dayOfWeekInWeek = state.dateOffset % 7;
+      const candidateOffset = Math.min(MAX_DAYS - 1, nextWeek * 7 + dayOfWeekInWeek);
+      state.selectedWeek = nextWeek;
+      state.dateOffset = candidateOffset;
+      renderAll();
+      return;
+    }
+
     const dateBtn = e.target.closest("[data-date-offset]");
     if (dateBtn) {
-      state.dateOffset = Number(dateBtn.getAttribute("data-date-offset"));
-      renderAll();
+      setDateOffset(Number(dateBtn.getAttribute("data-date-offset")));
       return;
     }
 
@@ -1008,6 +1092,34 @@
     if (e.target === els.modal || e.target === els.modalCloseBtn) {
       closeShowtimeModal();
     }
+  });
+
+  els.btnPrevDay.addEventListener("click", () => {
+    setDateOffset(state.dateOffset - 1);
+  });
+
+  els.btnNextDay.addEventListener("click", () => {
+    setDateOffset(state.dateOffset + 1);
+  });
+
+  els.btnToday.addEventListener("click", () => {
+    setDateOffset(0);
+  });
+
+  els.datePickerInput.addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (!val) return;
+    const parts = val.split("-").map(Number);
+    if (parts.length !== 3) return;
+    const picked = new Date(parts[0], parts[1] - 1, parts[2]);
+    const today = getTargetDate(0);
+    const diffDays = Math.round((picked - today) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0 || diffDays >= MAX_DAYS) {
+      showToast(`請選擇今天起算 4 週內（共 ${MAX_DAYS} 天）的日期`);
+      renderTopBar();
+      return;
+    }
+    setDateOffset(diffDays);
   });
 
   els.btnToggleFavOnly.addEventListener("click", () => {

@@ -68,7 +68,26 @@
     <main class="container main-content">
       <!-- Date & Search Bar -->
       <section class="top-controls-card" aria-label="日期與搜尋">
-        <div class="date-tabs" id="date-tabs" role="tablist" aria-label="選擇觀影日期"></div>
+        <div class="date-navigator">
+          <div class="date-nav-header">
+            <div class="date-nav-title-group">
+              <span class="date-nav-title">📅 選擇觀影日期（今天起 4 週 / 28 天）</span>
+              <span class="date-nav-active-badge" id="active-date-badge">今天</span>
+            </div>
+
+            <div class="date-nav-controls">
+              <div class="week-tabs" id="week-tabs" role="tablist" aria-label="切換週次"></div>
+              <div class="date-quick-actions">
+                <button type="button" class="day-nav-btn" id="btn-prev-day" aria-label="前一天">‹ 前一天</button>
+                <input type="date" class="date-picker-input" id="date-picker-input" aria-label="快速跳轉指定日期" />
+                <button type="button" class="day-nav-btn" id="btn-next-day" aria-label="後一天">後一天 ›</button>
+                <button type="button" class="day-nav-btn is-today-btn" id="btn-today">回今天</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="date-tabs" id="date-tabs" role="tablist" aria-label="選擇觀影日期"></div>
+        </div>
 
         <div class="search-and-toggles">
           <div class="search-box">
