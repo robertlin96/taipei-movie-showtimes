@@ -5,6 +5,7 @@
     window.CineRadarData;
 
   const STORAGE_KEY_FAVS = "cineradar_fav_theaters_v1";
+  const STORAGE_KEY_SAVED_SHOWTIMES = "cineradar_saved_showtimes_v1";
 
   const ZONES = [
     { id: "all", label: "全部雙北" },
@@ -44,6 +45,8 @@
     theaterViewZone: "all",
     theaterViewBrand: "all",
     favorites: loadFavorites(),
+    savedShowtimes: loadSavedShowtimes(),
+    currentUser: null,
     modalShowtime: null,
     modalTicketType: "adultFull",
     modalQty: 2
@@ -69,6 +72,33 @@
     }
   }
 
+  function loadSavedShowtimes() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SAVED_SHOWTIMES);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveSavedShowtimesLocal() {
+    try {
+      localStorage.setItem(STORAGE_KEY_SAVED_SHOWTIMES, JSON.stringify(state.savedShowtimes));
+    } catch {
+      // Ignore storage quota errors in restricted environments
+    }
+  }
+
+  function syncCloudState() {
+    if (window.CineRadarCloud && typeof window.CineRadarCloud.syncProfile === "function") {
+      window.CineRadarCloud.syncProfile({
+        favoriteTheaters: state.favorites,
+        savedShowtimes: state.savedShowtimes
+      });
+    }
+  }
+
   function toggleFavorite(theaterId) {
     const idx = state.favorites.indexOf(theaterId);
     if (idx >= 0) {
@@ -79,7 +109,51 @@
       showToast("已加入常用影城收藏");
     }
     saveFavorites();
+    syncCloudState();
     renderAll();
+  }
+
+  function getSavedShowtimeKey(s) {
+    const info = getDateInfo(s.dateOffset);
+    return `${info.isoDate}|${s.theaterId}|${s.movieId}|${s.format}|${s.startMinutes}`;
+  }
+
+  function toggleSavedShowtime(s) {
+    const key = getSavedShowtimeKey(s);
+    const idx = state.savedShowtimes.findIndex((item) => item.key === key);
+    if (idx >= 0) {
+      state.savedShowtimes.splice(idx, 1);
+      showToast("已從「我的場次」移除");
+    } else {
+      const movie = MOVIES.find((m) => m.id === s.movieId);
+      const theater = THEATERS.find((t) => t.id === s.theaterId);
+      const info = getDateInfo(s.dateOffset);
+      state.savedShowtimes.push({
+        key,
+        isoDate: info.isoDate,
+        dateFull: info.full,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        movieId: s.movieId,
+        movieTitle: movie ? movie.title : s.movieId,
+        theaterId: s.theaterId,
+        theaterName: theater ? theater.name : s.theaterId,
+        format: s.format,
+        hallLabel: s.hallLabel,
+        minPrice: s.pricing.displayMinPrice,
+        bookingUrl: s.bookingUrl
+      });
+      state.savedShowtimes.sort((a, b) =>
+        `${a.isoDate} ${a.startTime}`.localeCompare(`${b.isoDate} ${b.startTime}`)
+      );
+      showToast(state.currentUser ? "已收藏場次並同步到 Google 帳號" : "已收藏場次（登入 Google 可跨裝置同步）");
+    }
+    saveSavedShowtimesLocal();
+    syncCloudState();
+    renderTopBar();
+    if (state.modalShowtime) {
+      renderModalBody();
+    }
   }
 
   function getShowtimes(dateOffset) {
@@ -179,6 +253,11 @@
     tabByTheater: document.getElementById("tab-by-theater"),
     btnToggleFavOnly: document.getElementById("btn-toggle-fav-only"),
     favCountBadge: document.getElementById("fav-count-badge"),
+    btnSavedShowtimes: document.getElementById("btn-saved-showtimes"),
+    savedCountBadge: document.getElementById("saved-count-badge"),
+    accountStatus: document.getElementById("account-status"),
+    btnGoogleSignin: document.getElementById("btn-google-signin"),
+    btnGoogleSignout: document.getElementById("btn-google-signout"),
     searchInput: document.getElementById("search-input"),
     btnClearSearch: document.getElementById("btn-clear-search"),
     chkHidePast: document.getElementById("chk-hide-past"),
@@ -216,6 +295,23 @@
     }, 2400);
   }
 
+  function updateAccountUI() {
+    const user = state.currentUser;
+    if (user) {
+      const label = escapeHtml(user.displayName || user.email || "Google 帳戶");
+      const avatarHtml = user.photoURL
+        ? `<img class="account-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />`
+        : "";
+      els.accountStatus.innerHTML = `${avatarHtml}<span>${label}</span>`;
+      els.btnGoogleSignin.classList.add("hidden");
+      els.btnGoogleSignout.classList.remove("hidden");
+    } else {
+      els.accountStatus.textContent = "訪客模式";
+      els.btnGoogleSignin.classList.remove("hidden");
+      els.btnGoogleSignout.classList.add("hidden");
+    }
+  }
+
   function setDateOffset(nextOffset) {
     const clamped = Math.max(0, Math.min(MAX_DAYS - 1, Number(nextOffset) || 0));
     state.dateOffset = clamped;
@@ -238,6 +334,8 @@
     els.favCountBadge.textContent = String(state.favorites.length);
     els.btnToggleFavOnly.classList.toggle("is-active", state.favOnly);
     els.btnToggleFavOnly.setAttribute("aria-pressed", String(state.favOnly));
+    els.savedCountBadge.textContent = String(state.savedShowtimes.length);
+    updateAccountUI();
 
     els.btnClearSearch.classList.toggle("hidden", !state.searchQuery);
 
@@ -889,6 +987,8 @@
       })
       .join("");
 
+    const isSaved = state.savedShowtimes.some((item) => item.key === getSavedShowtimeKey(s));
+
     els.modalBody.innerHTML = `
       <div class="modal-movie-header modal-header-row">
         <img class="modal-poster-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" />
@@ -945,11 +1045,64 @@
         <a class="btn-primary-cta" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
           前往 ${escapeHtml(brand.name)} 官網查看座位與購票 ↗
         </a>
+        <button type="button" class="btn-secondary-action" id="btn-save-showtime">
+          ${isSaved ? "★ 已存至我的場次" : "☆ 收藏此場次"}
+        </button>
         <button type="button" class="btn-secondary-action" id="btn-copy-showtime">
           複製場次資訊
         </button>
       </div>
     `;
+  }
+
+  function openSavedShowtimesModal() {
+    state.modalShowtime = null;
+    const syncHint = state.currentUser
+      ? `已同步至 Google 帳戶（${escapeHtml(state.currentUser.displayName || state.currentUser.email || "")}）`
+      : "目前儲存在本機瀏覽器；登入 Google 即可跨裝置雲端同步。";
+
+    const listHtml =
+      state.savedShowtimes.length > 0
+        ? state.savedShowtimes
+            .map((item) => {
+              const fmtMeta = FORMAT_META[item.format] || FORMAT_META["2D"];
+              return `
+                <div class="saved-showtime-item">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <strong>${escapeHtml(item.movieTitle)}</strong>
+                      <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
+                    </div>
+                    <div style="font-size:12.5px; color:var(--text-secondary); margin-top:4px;">
+                      ${escapeHtml(item.theaterName)} · ${escapeHtml(item.hallLabel || "")}
+                    </div>
+                    <div style="font-size:12px; color:var(--accent-amber); margin-top:2px;">
+                      ${escapeHtml(item.dateFull)} ${escapeHtml(item.startTime)} → ${escapeHtml(item.endTime)} ｜ NT$ ${item.minPrice} 起
+                    </div>
+                  </div>
+                  <div class="saved-item-actions">
+                    <a class="btn-official-link" href="${escapeHtml(item.bookingUrl)}" target="_blank" rel="noopener noreferrer">
+                      官網購票 ↗
+                    </a>
+                    <button type="button" class="btn-reset-filters" data-remove-saved="${escapeHtml(item.key)}">
+                      移除
+                    </button>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state" style="padding: 26px;">尚未收藏任何電影場次。<br />點選任一場次時間後按「☆ 收藏此場次」，就能把想看的場次記在這裡！</div>`;
+
+    els.modalBody.innerHTML = `
+      <div class="modal-movie-header">
+        <span class="fmt-badge fmt-titan">我的場次清單</span>
+        <h2 class="modal-title" id="modal-title">已收藏的觀影場次（${state.savedShowtimes.length} 場）</h2>
+        <div class="modal-sub">${syncHint}</div>
+      </div>
+      <div class="saved-showtimes-list">${listHtml}</div>
+    `;
+    els.modal.classList.remove("hidden");
   }
 
   function renderAll() {
@@ -1075,6 +1228,23 @@
       return;
     }
 
+    if (e.target.id === "btn-save-showtime" && state.modalShowtime) {
+      toggleSavedShowtime(state.modalShowtime);
+      return;
+    }
+
+    const removeSavedBtn = e.target.closest("[data-remove-saved]");
+    if (removeSavedBtn) {
+      const targetKey = removeSavedBtn.getAttribute("data-remove-saved");
+      state.savedShowtimes = state.savedShowtimes.filter((item) => item.key !== targetKey);
+      saveSavedShowtimesLocal();
+      syncCloudState();
+      renderTopBar();
+      openSavedShowtimesModal();
+      showToast("已移除收藏場次");
+      return;
+    }
+
     if (e.target.id === "btn-copy-showtime" && state.modalShowtime) {
       const s = state.modalShowtime;
       const movie = MOVIES.find((m) => m.id === s.movieId);
@@ -1124,6 +1294,58 @@
     }
     setDateOffset(diffDays);
   });
+
+  els.btnSavedShowtimes.addEventListener("click", () => {
+    openSavedShowtimesModal();
+  });
+
+  els.btnGoogleSignin.addEventListener("click", () => {
+    if (window.location.protocol === "file:") {
+      showToast("請透過 GitHub Pages 網址或本機伺服器開啟以使用 Google 登入");
+      return;
+    }
+    if (window.CineRadarCloud && typeof window.CineRadarCloud.signInWithGoogle === "function") {
+      window.CineRadarCloud.signInWithGoogle();
+    } else {
+      showToast("Google 登入模組載入中，請稍候再試");
+    }
+  });
+
+  els.btnGoogleSignout.addEventListener("click", () => {
+    if (window.CineRadarCloud && typeof window.CineRadarCloud.signOutGoogle === "function") {
+      window.CineRadarCloud.signOutGoogle();
+    }
+  });
+
+  let cloudConnected = false;
+  function connectCloudBridge() {
+    if (cloudConnected || !window.CineRadarCloud) return;
+    cloudConnected = true;
+    window.CineRadarCloud.init({
+      onAuthChange: (user) => {
+        state.currentUser = user || null;
+        updateAccountUI();
+      },
+      getLocalProfile: () => ({
+        favoriteTheaters: state.favorites,
+        savedShowtimes: state.savedShowtimes
+      }),
+      onCloudProfile: (cloudData) => {
+        const validTheaterIds = new Set(THEATERS.map((t) => t.id));
+        state.favorites = (cloudData.favoriteTheaters || []).filter((id) => validTheaterIds.has(id));
+        state.savedShowtimes = (cloudData.savedShowtimes || []).filter(
+          (item) => item && typeof item.key === "string" && typeof item.movieTitle === "string"
+        );
+        saveFavorites();
+        saveSavedShowtimesLocal();
+        renderAll();
+      },
+      onNotify: showToast
+    });
+  }
+
+  window.addEventListener("cineradar-cloud-ready", connectCloudBridge);
+  connectCloudBridge();
 
   els.btnToggleFavOnly.addEventListener("click", () => {
     if (!state.favOnly && state.favorites.length === 0) {

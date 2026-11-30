@@ -60,6 +60,26 @@
             <span>只看收藏影城</span>
             <span class="fav-count-badge" id="fav-count-badge">0</span>
           </button>
+
+          <button type="button" class="fav-filter-btn" id="btn-saved-showtimes" title="查看已收藏的電影場次">
+            <span aria-hidden="true">🎟️</span>
+            <span>我的場次</span>
+            <span class="fav-count-badge" id="saved-count-badge">0</span>
+          </button>
+
+          <div class="sync-account" id="sync-account" aria-live="polite">
+            <span class="account-status" id="account-status">訪客模式</span>
+            <button type="button" class="google-auth-btn" id="btn-google-signin">
+              <svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.62l3.66 2.84C5.8 6.86 8.65 5 12 5z"/>
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.17-2 3.71-4.95 3.71-8.7z"/>
+                <path fill="#FBBC05" d="M4.93 14.54A7.01 7.01 0 0 1 4.56 12c0-.88.15-1.74.37-2.54L1.27 6.62A11.96 11.96 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l3.66-2.84z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.35 0-6.2-1.86-7.07-4.46l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/>
+              </svg>
+              <span>使用 Google 登入</span>
+            </button>
+            <button type="button" class="google-signout-btn hidden" id="btn-google-signout">登出</button>
+          </div>
         </div>
       </div>
     </header>
@@ -225,5 +245,6 @@
 
   <script src="data.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="firebase-sync.js"></script>
 </body>
 </html>
