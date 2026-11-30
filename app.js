@@ -46,6 +46,9 @@
     theaterViewBrand: "all",
     favorites: loadFavorites(),
     savedShowtimes: loadSavedShowtimes(),
+    likedMovies: [],
+    hasAutoFocusedLiked: false,
+    hasManualMoviePick: false,
     currentUser: null,
     modalShowtime: null,
     modalTicketType: "adultFull",
@@ -94,9 +97,57 @@
     if (window.CineRadarCloud && typeof window.CineRadarCloud.syncProfile === "function") {
       window.CineRadarCloud.syncProfile({
         favoriteTheaters: state.favorites,
-        savedShowtimes: state.savedShowtimes
+        savedShowtimes: state.savedShowtimes,
+        likedMovies: state.likedMovies
       });
     }
+  }
+
+  function pruneActiveLikedMovies(rawIds) {
+    const activeMovieIds = new Set(MOVIES.map((m) => m.id));
+    const seen = new Set();
+    const result = [];
+    (rawIds || []).forEach((id) => {
+      if (activeMovieIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        result.push(id);
+      }
+    });
+    return result;
+  }
+
+  function toggleLikedMovie(movieId) {
+    if (!state.currentUser) {
+      showToast("請先點擊右上角「使用 Google 登入」以啟用愛心置頂功能");
+      return;
+    }
+    const idx = state.likedMovies.indexOf(movieId);
+    const movie = MOVIES.find((m) => m.id === movieId);
+    const title = movie ? movie.title : "此電影";
+    if (idx >= 0) {
+      state.likedMovies.splice(idx, 1);
+      showToast(`已取消「${title}」愛心置頂`);
+    } else {
+      // Unshift so newly liked movie jumps straight to position #1
+      state.likedMovies.unshift(movieId);
+      state.selectedMovieId = movieId;
+      state.hasManualMoviePick = true;
+      showToast(`已將「${title}」設為紅心置頂（下映前排在最前）`);
+    }
+    syncCloudState();
+    renderAll();
+  }
+
+  function getOrderedMovies(list) {
+    if (!state.currentUser || state.likedMovies.length === 0) {
+      return list;
+    }
+    const rankMap = new Map(state.likedMovies.map((id, i) => [id, i]));
+    return list.slice().sort((a, b) => {
+      const ra = rankMap.has(a.id) ? rankMap.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const rb = rankMap.has(b.id) ? rankMap.get(b.id) : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
   }
 
   function toggleFavorite(theaterId) {
@@ -264,6 +315,7 @@
     viewMovie: document.getElementById("view-movie"),
     viewTheater: document.getElementById("view-theater"),
     movieCountPill: document.getElementById("movie-count-pill"),
+    btnHeartPerkHint: document.getElementById("btn-heart-perk-hint"),
     movieGrid: document.getElementById("movie-grid"),
     selectedMoviePanel: document.getElementById("selected-movie-panel"),
     filterZoneRow: document.getElementById("filter-zone-row"),
@@ -305,10 +357,23 @@
       els.accountStatus.innerHTML = `${avatarHtml}<span>${label}</span>`;
       els.btnGoogleSignin.classList.add("hidden");
       els.btnGoogleSignout.classList.remove("hidden");
+
+      if (els.btnHeartPerkHint) {
+        els.btnHeartPerkHint.classList.add("is-signed-in");
+        els.btnHeartPerkHint.textContent =
+          state.likedMovies.length > 0
+            ? `♥ 已置頂 ${state.likedMovies.length} 部電影（下映前自動排最前）`
+            : "♥ 點擊封面右下角愛心可置頂電影";
+      }
     } else {
       els.accountStatus.textContent = "訪客模式";
       els.btnGoogleSignin.classList.remove("hidden");
       els.btnGoogleSignout.classList.add("hidden");
+
+      if (els.btnHeartPerkHint) {
+        els.btnHeartPerkHint.classList.remove("is-signed-in");
+        els.btnHeartPerkHint.textContent = "♡ 登入 Google 可點愛心置頂電影";
+      }
     }
   }
 
@@ -408,9 +473,10 @@
       return matchesMovie || matchesAnyTheater;
     });
 
-    els.movieCountPill.textContent = `共 ${visibleMovies.length} 部熱映電影`;
+    const orderedMovies = getOrderedMovies(visibleMovies);
+    els.movieCountPill.textContent = `共 ${orderedMovies.length} 部熱映電影`;
 
-    if (visibleMovies.length === 0) {
+    if (orderedMovies.length === 0) {
       els.movieGrid.innerHTML = `
         <div class="empty-state" style="grid-column: 1 / -1;">
           <h3>找不到符合「${escapeHtml(q)}」的電影或影城</h3>
@@ -420,13 +486,28 @@
       return;
     }
 
-    if (!visibleMovies.some((m) => m.id === state.selectedMovieId)) {
-      state.selectedMovieId = visibleMovies[0].id;
+    if (
+      state.currentUser &&
+      state.likedMovies.length > 0 &&
+      !state.hasAutoFocusedLiked &&
+      !state.hasManualMoviePick
+    ) {
+      const firstLikedVisible = orderedMovies.find((m) => state.likedMovies.includes(m.id));
+      if (firstLikedVisible) {
+        state.selectedMovieId = firstLikedVisible.id;
+        state.hasAutoFocusedLiked = true;
+      }
     }
 
-    els.movieGrid.innerHTML = visibleMovies
+    if (!orderedMovies.some((m) => m.id === state.selectedMovieId)) {
+      state.selectedMovieId = orderedMovies[0].id;
+    }
+
+    els.movieGrid.innerHTML = orderedMovies
       .map((m) => {
         const isSelected = m.id === state.selectedMovieId;
+        const likeIndex = state.currentUser ? state.likedMovies.indexOf(m.id) : -1;
+        const isLiked = likeIndex >= 0;
         const formatBadges = m.formats
           .map((f) => {
             const meta = FORMAT_META[f];
@@ -434,15 +515,37 @@
           })
           .join("");
 
+        const heartBtnHtml = state.currentUser
+          ? `
+            <button
+              type="button"
+              class="movie-heart-btn ${isLiked ? "is-liked" : ""}"
+              data-like-movie="${m.id}"
+              aria-label="${isLiked ? "取消置頂此電影" : "點愛心置頂此電影"}"
+              aria-pressed="${isLiked}"
+              title="${isLiked ? "已關注置頂（下映前排在最前）" : "有興趣？點愛心將電影排在第一位"}"
+            >
+              <svg class="heart-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+              </svg>
+            </button>
+          `
+          : "";
+
+        const topLeftTagHtml = isLiked
+          ? `<span class="poster-pin-badge">♥ 置頂 #${likeIndex + 1}</span>`
+          : `<span class="poster-tag">${escapeHtml(m.posterTag)}</span>`;
+
         return `
-          <button type="button" class="movie-card ${isSelected ? "is-selected" : ""}" data-movie-id="${m.id}" role="option" aria-selected="${isSelected}">
+          <div class="movie-card ${isSelected ? "is-selected" : ""} ${isLiked ? "is-liked" : ""}" data-movie-id="${m.id}" role="option" tabindex="0" aria-selected="${isSelected}">
             <div class="movie-poster" style="background: ${m.posterTheme};">
               <img class="movie-poster-img" src="${escapeHtml(m.posterImage)}" alt="${escapeHtml(m.title)} 電影海報" loading="lazy" />
               <div class="poster-top-badges">
-                <span class="poster-tag">${escapeHtml(m.posterTag)}</span>
+                ${topLeftTagHtml}
                 <span class="poster-score">★ ${escapeHtml(m.score)}</span>
               </div>
               <span class="poster-bottom-en">${escapeHtml(m.enTitle)}</span>
+              ${heartBtnHtml}
             </div>
             <div class="movie-card-body">
               <h3 class="movie-card-title">${escapeHtml(m.title)}</h3>
@@ -452,7 +555,7 @@
               </div>
               <div class="movie-card-formats">${formatBadges}</div>
             </div>
-          </button>
+          </div>
         `;
       })
       .join("");
@@ -1156,9 +1259,17 @@
       return;
     }
 
+    const likeMovieBtn = e.target.closest("[data-like-movie]");
+    if (likeMovieBtn) {
+      e.stopPropagation();
+      toggleLikedMovie(likeMovieBtn.getAttribute("data-like-movie"));
+      return;
+    }
+
     const movieCard = e.target.closest("[data-movie-id]");
     if (movieCard) {
       state.selectedMovieId = movieCard.getAttribute("data-movie-id");
+      state.hasManualMoviePick = true;
       renderAll();
       return;
     }
@@ -1317,6 +1428,14 @@
     }
   });
 
+  if (els.btnHeartPerkHint) {
+    els.btnHeartPerkHint.addEventListener("click", () => {
+      if (!state.currentUser) {
+        els.btnGoogleSignin.click();
+      }
+    });
+  }
+
   let cloudConnected = false;
   function connectCloudBridge() {
     if (cloudConnected || !window.CineRadarCloud) return;
@@ -1324,11 +1443,16 @@
     window.CineRadarCloud.init({
       onAuthChange: (user) => {
         state.currentUser = user || null;
-        updateAccountUI();
+        if (!user) {
+          state.likedMovies = [];
+          state.hasAutoFocusedLiked = false;
+        }
+        renderAll();
       },
       getLocalProfile: () => ({
         favoriteTheaters: state.favorites,
-        savedShowtimes: state.savedShowtimes
+        savedShowtimes: state.savedShowtimes,
+        likedMovies: state.likedMovies
       }),
       onCloudProfile: (cloudData) => {
         const validTheaterIds = new Set(THEATERS.map((t) => t.id));
@@ -1336,8 +1460,14 @@
         state.savedShowtimes = (cloudData.savedShowtimes || []).filter(
           (item) => item && typeof item.key === "string" && typeof item.movieTitle === "string"
         );
+        const rawLiked = Array.isArray(cloudData.likedMovies) ? cloudData.likedMovies : [];
+        const prunedLiked = pruneActiveLikedMovies(rawLiked);
+        state.likedMovies = prunedLiked;
         saveFavorites();
         saveSavedShowtimesLocal();
+        if (prunedLiked.length !== rawLiked.length) {
+          syncCloudState();
+        }
         renderAll();
       },
       onNotify: showToast
@@ -1392,6 +1522,13 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !els.modal.classList.contains("hidden")) {
       closeShowtimeModal();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("movie-card")) {
+      e.preventDefault();
+      state.selectedMovieId = e.target.getAttribute("data-movie-id");
+      state.hasManualMoviePick = true;
+      renderAll();
     }
   });
 

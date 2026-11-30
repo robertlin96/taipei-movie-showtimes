@@ -91,7 +91,7 @@ async function migrateAndWatchProfile(user) {
     const localData =
       typeof handlers.getLocalProfile === "function"
         ? handlers.getLocalProfile()
-        : { favoriteTheaters: [], savedShowtimes: [] };
+        : { favoriteTheaters: [], savedShowtimes: [], likedMovies: [] };
 
     if (!snap.exists()) {
       await setDoc(profileRef, {
@@ -101,6 +101,9 @@ async function migrateAndWatchProfile(user) {
         savedShowtimes: Array.isArray(localData.savedShowtimes)
           ? localData.savedShowtimes
           : [],
+        likedMovies: Array.isArray(localData.likedMovies)
+          ? localData.likedMovies
+          : [],
         updatedAt: serverTimestamp()
       });
     } else {
@@ -108,7 +111,8 @@ async function migrateAndWatchProfile(user) {
       if (typeof handlers.onCloudProfile === "function") {
         handlers.onCloudProfile({
           favoriteTheaters: Array.isArray(data.favoriteTheaters) ? data.favoriteTheaters : [],
-          savedShowtimes: Array.isArray(data.savedShowtimes) ? data.savedShowtimes : []
+          savedShowtimes: Array.isArray(data.savedShowtimes) ? data.savedShowtimes : [],
+          likedMovies: Array.isArray(data.likedMovies) ? data.likedMovies : []
         });
       }
     }
@@ -124,7 +128,8 @@ async function migrateAndWatchProfile(user) {
         if (typeof handlers.onCloudProfile === "function") {
           handlers.onCloudProfile({
             favoriteTheaters: Array.isArray(data.favoriteTheaters) ? data.favoriteTheaters : [],
-            savedShowtimes: Array.isArray(data.savedShowtimes) ? data.savedShowtimes : []
+            savedShowtimes: Array.isArray(data.savedShowtimes) ? data.savedShowtimes : [],
+            likedMovies: Array.isArray(data.likedMovies) ? data.likedMovies : []
           });
         }
       },
@@ -183,6 +188,7 @@ function syncProfile(payload) {
   const cleanData = {
     favoriteTheaters: Array.isArray(payload.favoriteTheaters) ? [...payload.favoriteTheaters] : [],
     savedShowtimes: Array.isArray(payload.savedShowtimes) ? payload.savedShowtimes.map((x) => ({ ...x })) : [],
+    likedMovies: Array.isArray(payload.likedMovies) ? [...payload.likedMovies] : [],
     updatedAt: serverTimestamp()
   };
 

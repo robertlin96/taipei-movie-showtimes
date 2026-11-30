@@ -738,6 +738,38 @@ body::before {
   color: var(--text-muted);
 }
 
+.section-header-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heart-perk-pill {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.heart-perk-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.heart-perk-pill.is-signed-in {
+  background: rgba(225, 29, 72, 0.18);
+  border-color: rgba(244, 63, 94, 0.42);
+  color: #fecdd3;
+  cursor: default;
+}
+
 .count-pill {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
@@ -778,9 +810,67 @@ body::before {
   background: var(--bg-card-hover);
 }
 
+.movie-card.is-liked {
+  border-color: rgba(244, 63, 94, 0.48);
+}
+
 .movie-card.is-selected {
   border-color: var(--accent-amber);
   box-shadow: 0 0 0 1px var(--accent-amber), 0 14px 32px rgba(245, 158, 11, 0.16);
+}
+
+.movie-heart-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 6, 9, 0.72);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.movie-heart-btn:hover {
+  transform: scale(1.1);
+  border-color: rgba(255, 255, 255, 0.75);
+  background: rgba(28, 10, 16, 0.88);
+}
+
+.movie-heart-btn .heart-svg {
+  width: 18px;
+  height: 18px;
+  fill: transparent;
+  stroke: #fffbeb;
+  stroke-width: 2;
+  transition: fill 0.18s ease, stroke 0.18s ease, transform 0.18s ease;
+}
+
+.movie-heart-btn.is-liked {
+  background: rgba(136, 19, 55, 0.88);
+  border-color: #fb7185;
+  box-shadow: 0 4px 14px rgba(244, 63, 94, 0.45);
+}
+
+.movie-heart-btn.is-liked .heart-svg {
+  fill: #ef4444;
+  stroke: #fecdd3;
+  transform: scale(1.06);
+}
+
+.poster-pin-badge {
+  background: rgba(225, 29, 72, 0.88);
+  color: #fff1f2;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
 }
 
 .movie-poster {
@@ -915,6 +1005,7 @@ body::before {
   color: rgba(255, 255, 255, 0.85);
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
   z-index: 1;
+  padding-right: 40px;
 }
 
 .movie-card-body {
