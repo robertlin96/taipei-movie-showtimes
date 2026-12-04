@@ -1,3 +1,9 @@
 .DS_Store
 Thumbs.db
 *.log
+.env
+.env.*
+.dev.vars
+*service-account*.json
+firebase-debug.log
+backend/firebase-functions/node_modules/

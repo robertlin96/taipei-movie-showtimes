@@ -308,6 +308,7 @@
     savedCountBadge: document.getElementById("saved-count-badge"),
     accountStatus: document.getElementById("account-status"),
     btnGoogleSignin: document.getElementById("btn-google-signin"),
+    btnLineSignin: document.getElementById("btn-line-signin"),
     btnGoogleSignout: document.getElementById("btn-google-signout"),
     searchInput: document.getElementById("search-input"),
     btnClearSearch: document.getElementById("btn-clear-search"),
@@ -350,12 +351,13 @@
   function updateAccountUI() {
     const user = state.currentUser;
     if (user) {
-      const label = escapeHtml(user.displayName || user.email || "Google 帳戶");
+      const label = escapeHtml(user.displayName || user.email || "已登入帳戶");
       const avatarHtml = user.photoURL
         ? `<img class="account-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />`
         : "";
       els.accountStatus.innerHTML = `${avatarHtml}<span>${label}</span>`;
       els.btnGoogleSignin.classList.add("hidden");
+      if (els.btnLineSignin) els.btnLineSignin.classList.add("hidden");
       els.btnGoogleSignout.classList.remove("hidden");
 
       if (els.btnHeartPerkHint) {
@@ -368,11 +370,12 @@
     } else {
       els.accountStatus.textContent = "訪客模式";
       els.btnGoogleSignin.classList.remove("hidden");
+      if (els.btnLineSignin) els.btnLineSignin.classList.remove("hidden");
       els.btnGoogleSignout.classList.add("hidden");
 
       if (els.btnHeartPerkHint) {
         els.btnHeartPerkHint.classList.remove("is-signed-in");
-        els.btnHeartPerkHint.textContent = "♡ 登入 Google 可點愛心置頂電影";
+        els.btnHeartPerkHint.textContent = "♡ 登入 Google / LINE 可點愛心置頂電影";
       }
     }
   }
@@ -1373,6 +1376,12 @@
       return;
     }
 
+    if (e.target.id === "btn-switch-google-from-line") {
+      closeShowtimeModal();
+      els.btnGoogleSignin.click();
+      return;
+    }
+
     if (e.target === els.modal || e.target === els.modalCloseBtn) {
       closeShowtimeModal();
     }
@@ -1406,6 +1415,47 @@
     setDateOffset(diffDays);
   });
 
+  function openLineSetupModal(lineCfg) {
+    state.modalShowtime = null;
+    const channelId = escapeHtml(lineCfg?.channelId || "2012972889");
+    const callbackUrl = escapeHtml(lineCfg?.redirectUri || "https://robertlin96.github.io/taipei-movie-showtimes/");
+    els.modalBody.innerHTML = `
+      <div class="modal-movie-header">
+        <span class="fmt-badge fmt-luxe">LINE 登入設定進度</span>
+        <h2 class="modal-title" id="modal-title">LINE Login 前端與 Channel 已就緒</h2>
+        <div class="modal-sub">還差最後一步「部署驗證後端並填入端點網址」即可正式啟用 LINE 登入。</div>
+      </div>
+
+      <div class="option-c-notice" style="margin-bottom:14px;">
+        <strong>已完成項目：</strong><br />
+        • LINE Developers Provider：<code>RRoBBerTT</code><br />
+        • LINE Login Channel：<code>CineRadar</code>（Channel ID：<code>${channelId}</code>）<br />
+        • Callback URL：<code>${callbackUrl}</code><br />
+        • 後端驗證程式已備妥於專案 <code>backend/</code> 資料夾（支援免費 Cloudflare Worker 與 Firebase Cloud Functions）。
+      </div>
+
+      <div class="ticket-calc-box">
+        <h3 class="ticket-calc-title">為什麼還需要這一步？</h3>
+        <p style="margin:0 0 8px; font-size:13px; color:var(--text-secondary);">
+          LINE 官方規定交換登入 Token 必須驗證 <code>Channel Secret</code>，而機密金鑰絕不能直接放進 GitHub 前端網頁。
+        </p>
+        <p style="margin:0; font-size:13px; color:var(--text-secondary);">
+          請依專案內 <strong>LINE_SETUP.md</strong> 任選免費 <strong>Cloudflare Workers</strong> 或 <strong>Firebase Cloud Functions（Blaze 方案）</strong> 部署後，將端點網址填入 <code>firebase-sync.js</code> 的 <code>tokenExchangeEndpoint</code> 並推送上線即可！
+        </p>
+      </div>
+
+      <div class="modal-actions">
+        <a class="btn-primary-cta" href="https://developers.line.biz/console/channel/${channelId}/line-login" target="_blank" rel="noopener noreferrer">
+          前往 LINE Developers Console ↗
+        </a>
+        <button type="button" class="btn-secondary-action" id="btn-switch-google-from-line">
+          先改用 Google 登入
+        </button>
+      </div>
+    `;
+    els.modal.classList.remove("hidden");
+  }
+
   els.btnSavedShowtimes.addEventListener("click", () => {
     openSavedShowtimesModal();
   });
@@ -1421,6 +1471,20 @@
       showToast("Google 登入模組載入中，請稍候再試");
     }
   });
+
+  if (els.btnLineSignin) {
+    els.btnLineSignin.addEventListener("click", () => {
+      if (window.location.protocol === "file:") {
+        showToast("請透過 GitHub Pages 網址開啟以使用 LINE 登入");
+        return;
+      }
+      if (window.CineRadarCloud && typeof window.CineRadarCloud.signInWithLine === "function") {
+        window.CineRadarCloud.signInWithLine();
+      } else {
+        showToast("LINE 登入模組載入中，請稍候再試");
+      }
+    });
+  }
 
   els.btnGoogleSignout.addEventListener("click", () => {
     if (window.CineRadarCloud && typeof window.CineRadarCloud.signOutGoogle === "function") {
@@ -1470,6 +1534,7 @@
         }
         renderAll();
       },
+      onLineSetupNeeded: openLineSetupModal,
       onNotify: showToast
     });
   }

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261201a" />
+  <link rel="stylesheet" href="styles.css?v=20261204a" />
 </head>
 <body>
   <div class="app-shell">
@@ -76,7 +76,13 @@
                 <path fill="#FBBC05" d="M4.93 14.54A7.01 7.01 0 0 1 4.56 12c0-.88.15-1.74.37-2.54L1.27 6.62A11.96 11.96 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l3.66-2.84z"/>
                 <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.71-2.88c-1.08.72-2.45 1.16-4.22 1.16-3.35 0-6.2-1.86-7.07-4.46l-3.66 2.84C3.25 21.31 7.31 24 12 24z"/>
               </svg>
-              <span>使用 Google 登入</span>
+              <span>Google 登入</span>
+            </button>
+            <button type="button" class="line-auth-btn" id="btn-line-signin" title="使用 LINE 登入（Channel ID: 2012972889）">
+              <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/>
+              </svg>
+              <span>LINE 登入</span>
             </button>
             <button type="button" class="google-signout-btn hidden" id="btn-google-signout">登出</button>
           </div>
@@ -137,7 +143,7 @@
           </div>
           <div class="section-header-pills">
             <button type="button" class="heart-perk-pill" id="btn-heart-perk-hint">
-              ♡ 登入 Google 可點愛心置頂電影
+              ♡ 登入 Google / LINE 可點愛心置頂電影
             </button>
             <span class="count-pill" id="movie-count-pill">共 6 部熱映電影</span>
           </div>
@@ -248,8 +254,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=20261201a"></script>
-  <script src="app.js?v=20261201a"></script>
-  <script type="module" src="firebase-sync.js?v=20261201a"></script>
+  <script src="data.js?v=20261204a"></script>
+  <script src="app.js?v=20261204a"></script>
+  <script type="module" src="firebase-sync.js?v=20261204a"></script>
 </body>
 </html>

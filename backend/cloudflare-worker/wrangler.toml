@@ -1,0 +1,13 @@
+name = "cineradar-line-auth"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+LINE_CHANNEL_ID = "2012972889"
+ALLOWED_ORIGINS = "https://robertlin96.github.io,http://localhost:8765,http://127.0.0.1:8765"
+FIREBASE_PROJECT_ID = "project-2675303080804209126"
+
+# 請勿將機密寫在此檔案，請使用以下指令安全設定 Secrets：
+# wrangler secret put LINE_CHANNEL_SECRET
+# wrangler secret put FIREBASE_CLIENT_EMAIL
+# wrangler secret put FIREBASE_PRIVATE_KEY
