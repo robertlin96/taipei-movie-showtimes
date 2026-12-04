@@ -31,8 +31,7 @@ const firebaseConfig = {
 const lineConfig = {
   channelId: "2012972889",
   redirectUri: "https://robertlin96.github.io/taipei-movie-showtimes/",
-  // 部署完 backend/cloudflare-worker 或 backend/firebase-functions 後，填入端點網址即可啟用 LINE 登入：
-  tokenExchangeEndpoint: ""
+  tokenExchangeEndpoint: "https://cineradar-line-auth.jasontatumw516mo.workers.dev"
 };
 
 const LINE_OAUTH_STATE_KEY = "cineradar_line_oauth_state_v1";
