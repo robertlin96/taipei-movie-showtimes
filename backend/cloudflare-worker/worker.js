@@ -36,7 +36,7 @@ async function createFirebaseCustomToken({ uid, claims, clientEmail, privateKeyP
   const payload = {
     iss: clientEmail,
     sub: clientEmail,
-    aud: "https://identitytoolkit.googleapis.com/google.accounts.oauth2.v1.IdentityToolkit",
+    aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
     iat: now,
     exp: now + 3600,
     uid,
