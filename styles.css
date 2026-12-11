@@ -65,7 +65,7 @@ body::before {
       rgba(14, 5, 8, 0.62) 100%
     ),
     radial-gradient(circle at 72% 72%, rgba(251, 191, 36, 0.14), transparent 55%),
-    url("assets/bg/cinema-popcorn-bg.jpg");
+    url("assets/bg/cinema-popcorn-bg.jpg?v=20261211b");
   background-size: cover;
   background-position: center bottom;
   background-repeat: no-repeat;

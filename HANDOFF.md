@@ -57,20 +57,19 @@
 
 ## 3. 目前進度與下次接續待辦事項
 
-### 已完成：Cloudflare Worker 加密變數設定
-- 已於 Cloudflare Worker `cineradar-line-auth`（部署版本 `6d3c7cf6`）填入並啟用 `FIREBASE_CLIENT_EMAIL` 與 `FIREBASE_PRIVATE_KEY`（Encrypted Secret），與既有的 `LINE_CHANNEL_SECRET` 一併生效。
-- 空 `POST {}` 實測至 `https://cineradar-line-auth.jasontatumw516mo.workers.dev` 已從 `500` 轉為 `400`（代表 3 個 Secret 皆已正確載入）。
-- 安全提醒：先前上傳之本機 `firebase-adminsdk-*.json` 與對話中的私鑰建議後續於 Firebase Console 進行金鑰輪替，並確認切勿放進專案目錄或推上 GitHub。
+### 已完成：LINE 登入後端 Custom Token 修正與前端強化
+- 已於 Cloudflare Worker `cineradar-line-auth` 填入並啟用 `FIREBASE_CLIENT_EMAIL`、`FIREBASE_PRIVATE_KEY` 與 `LINE_CHANNEL_SECRET`（Encrypted Secret）。
+- 針對實測出現的 `auth/invalid-custom-token` 錯誤，透過 Firebase IdentityToolkit REST API 交叉驗證後，確認問題為 `backend/cloudflare-worker/worker.js` 的 `aud` 欄位路徑誤差；已修正為 `https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit`（實測回傳 `HTTP 200` 通過），同步推送至 GitHub（`a48f4da`）並重新部署 Cloudflare Worker（版本 `de4bb5e5`）。
+- 已更新 `firebase-sync.js?v=20261211a`，讓 LINE OAuth PKCE `state` / `codeVerifier` 同時保存於 `localStorage` 與 `sessionStorage` 並記錄回呼診斷階段。
 
-### 待辦 ①：完成 LINE 登入授權回呼端到端驗證
-1. 目前瀏覽器子代理（`943e41fa`）已停在 LINE 授權確認頁（`https://access.line.me/oauth2/v2.1/login?...&loginChannelId=2012972889`），等待使用者點擊 **「登入」**。
-2. 授權導回 `https://robertlin96.github.io/taipei-movie-showtimes/` 後，確認：
-   - 右上角顯示 LINE 暱稱與大頭貼
-   - 6 張電影海報右下角出現愛心按鈕並可置頂同步至 Firestore（UID 為 `line:<sub_id>`）
-3. 若需開放其他使用者用自己的 LINE 帳號登入，再到 LINE Developers Console（`https://developers.line.biz/console/channel/2012972889`）將頻道狀態從 `Developing` 切換為 `Published`。
+### 已完成：透過 Figma MCP 設計並替換電影院與爆米花主題背景
+- 已於 Figma（帳號 `Robert.`）透過 Figma MCP 建立設計檔 [`CineRadar Cinema Popcorn Theme`](https://www.figma.com/design/lx0gXnxywMLdnVfUg835GP)（畫布節點 `1:3`，`1920x1080`）。
+- 於 Figma 內結合生成式影像圖層與酒紅天鵝絨漸層遮罩、爆米花金柔光及銀幕微光圖層，匯出並最佳化為 `assets/bg/cinema-popcorn-bg.jpg`（`1920x1080`），已更新 `styles.css` 與 `index.html?v=20261211b` 並部署。
 
-### 待辦 ②：透過 Figma MCP 設計並替換電影院與爆米花主題背景
-- 待 LINE 登入驗證完成後，使用 `figma_figma` MCP 工具建立電影院座椅與爆米花主題背景並套用至網站、推上 GitHub Pages。
+### 待確認事項（僅餘使用者實機點擊驗證與安全收尾）
+1. 請於網站右上角點擊 **`LINE 登入`** 完成 LINE 授權回呼，確認右上角顯示 LINE 暱稱／頭像且 6 張電影海報右下角出現愛心收藏置頂按鈕。
+2. 若需開放其他使用者用自己的 LINE 帳號登入，再到 LINE Developers Console（`https://developers.line.biz/console/channel/2012972889`）將頻道狀態從 `Developing` 切換為 `Published`。
+3. **安全提醒**：先前對話與上傳檔案中含有 Firebase 服務帳戶私鑰內容，測試完成後建議於 Firebase Console 輪替一組新的私密金鑰並移除舊金鑰。
 
 ---
 
