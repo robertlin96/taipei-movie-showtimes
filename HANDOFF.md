@@ -55,25 +55,22 @@
 
 ---
 
-## 3. 下次接續待辦事項（只需完成這 1 步即可正式使用 LINE 登入）
+## 3. 目前進度與下次接續待辦事項
 
-### 待辦 ①：補上最後 2 個 Cloudflare Worker 加密變數（Secrets）
-目前實測對 `https://cineradar-line-auth.jasontatumw516mo.workers.dev` 發送空 POST `{}` 會回傳 `500 {"error":"Server secrets not configured"}`，原因僅是尚未填入以下兩個 Firebase Admin SDK 憑證：
+### 已完成：Cloudflare Worker 加密變數設定
+- 已於 Cloudflare Worker `cineradar-line-auth`（部署版本 `6d3c7cf6`）填入並啟用 `FIREBASE_CLIENT_EMAIL` 與 `FIREBASE_PRIVATE_KEY`（Encrypted Secret），與既有的 `LINE_CHANNEL_SECRET` 一併生效。
+- 空 `POST {}` 實測至 `https://cineradar-line-auth.jasontatumw516mo.workers.dev` 已從 `500` 轉為 `400`（代表 3 個 Secret 皆已正確載入）。
+- 安全提醒：先前上傳之本機 `firebase-adminsdk-*.json` 與對話中的私鑰建議後續於 Firebase Console 進行金鑰輪替，並確認切勿放進專案目錄或推上 GitHub。
 
-1. 前往 Firebase 服務帳戶頁面：  
-   `https://console.firebase.google.com/project/project-2675303080804209126/settings/serviceaccounts/adminsdk`
-2. 點選 **「產生新的私密金鑰」→「產生金鑰」**，將 `.json` 檔案下載至本機電腦的 `C:\Users\rober\Downloads\`（註：先前自動化瀏覽器下載被沙盒權限擋下未落地，請由使用者本機瀏覽器直接下載，或手動開啟填寫）。
-3. 前往 Cloudflare `cineradar-line-auth` 設定頁 → **Variables and Secrets**，新增以下兩筆 **Encrypted Secret（務必勾選 Secret）** 後點擊 **Deploy**：
-   - `FIREBASE_CLIENT_EMAIL`：JSON 內的 `client_email`（預期為 `firebase-adminsdk-fbsvc@project-2675303080804209126.iam.gserviceaccount.com`）
-   - `FIREBASE_PRIVATE_KEY`：JSON 內的 `private_key` 完整字串（包含 `-----BEGIN PRIVATE KEY-----` 到 `-----END PRIVATE KEY-----\n`）
-4. **安全清理**：寫入 Cloudflare 後，請立即刪除本機暫存的 `firebase-adminsdk-*.json` 檔案，**切勿放進專案目錄或推上 GitHub**。
-
-### 待辦 ②：驗證 LINE 登入端到端流程
-1. 先送空 `POST {}` 至 `https://cineradar-line-auth.jasontatumw516mo.workers.dev`，確認回應從 `500` 變為 `400 {"error":"Missing code or redirectUri"}`（代表 3 個 Secret 皆已載入）。
-2. 在 https://robertlin96.github.io/taipei-movie-showtimes/ 點擊右上角 **`LINE 登入`**，完成 LINE 授權回呼後確認：
+### 待辦 ①：完成 LINE 登入授權回呼端到端驗證
+1. 目前瀏覽器子代理（`943e41fa`）已停在 LINE 授權確認頁（`https://access.line.me/oauth2/v2.1/login?...&loginChannelId=2012972889`），等待使用者點擊 **「登入」**。
+2. 授權導回 `https://robertlin96.github.io/taipei-movie-showtimes/` 後，確認：
    - 右上角顯示 LINE 暱稱與大頭貼
    - 6 張電影海報右下角出現愛心按鈕並可置頂同步至 Firestore（UID 為 `line:<sub_id>`）
 3. 若需開放其他使用者用自己的 LINE 帳號登入，再到 LINE Developers Console（`https://developers.line.biz/console/channel/2012972889`）將頻道狀態從 `Developing` 切換為 `Published`。
+
+### 待辦 ②：透過 Figma MCP 設計並替換電影院與爆米花主題背景
+- 待 LINE 登入驗證完成後，使用 `figma_figma` MCP 工具建立電影院座椅與爆米花主題背景並套用至網站、推上 GitHub Pages。
 
 ---
 
