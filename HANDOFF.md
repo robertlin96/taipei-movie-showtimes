@@ -66,6 +66,10 @@
 - 已於 Figma（帳號 `Robert.`）透過 Figma MCP 建立設計檔 [`CineRadar Cinema Popcorn Theme`](https://www.figma.com/design/lx0gXnxywMLdnVfUg835GP)（畫布節點 `1:3`，`1920x1080`）。
 - 於 Figma 內結合生成式影像圖層與酒紅天鵝絨漸層遮罩、爆米花金柔光及銀幕微光圖層，匯出並最佳化為 `assets/bg/cinema-popcorn-bg.jpg`（`1920x1080`），已更新 `styles.css` 與 `index.html?v=20261211b` 並部署（0 console errors）。
 
+### 已完成：即時真實電影時刻表、系統現在時間與頁首排版升級
+- **即時真實數據串接**：於 Cloudflare Worker `backend/cloudflare-worker/worker.js`（版本 `97eaa6c0`）新增 `GET /showtimes?date=YYYY-MM-DD`，即時抓取開眼電影網雙北 14 間影城時刻表（並快取 15 分鐘），實測今日回傳 **81 部熱映電影 / 955 場真實場次**，支援已公布日期（目前為 `12/11 ~ 12/17`）查詢與未排片日期提示。
+- **全面採用現在時間與頁首調整**：移除 `Option C 展示版` 與 `模擬 12:30` 切換，改為即時系統時鐘（每 30 秒自動更新）；縮小左上角 `幕光時刻 CineRadar` 主題標題區塊，並將右上角登入區（`訪客模式`／`Google 登入`／`LINE 登入`／`登出`）放大且靠右對齊（`65a9474`、`v=20261211d`）。
+
 ### 後續可選維護事項
 1. 若需開放其他使用者用自己的 LINE 帳號登入，再到 LINE Developers Console（`https://developers.line.biz/console/channel/2012972889`）將頻道狀態從 `Developing` 切換為 `Published`。
 2. **安全提醒**：先前對話與上傳檔案中含有 Firebase 服務帳戶私鑰內容，測試完成後建議於 Firebase Console 輪替一組新的私密金鑰並移除舊金鑰。
