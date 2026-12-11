@@ -213,6 +213,68 @@ async function sha256Base64Url(plain) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+function saveLineOAuthState(payload) {
+  const serialized = JSON.stringify({ ...payload, createdAt: Date.now() });
+  let stored = false;
+  try {
+    sessionStorage.setItem(LINE_OAUTH_STATE_KEY, serialized);
+    stored = true;
+  } catch {
+    // Fallback to localStorage below
+  }
+  try {
+    localStorage.setItem(LINE_OAUTH_STATE_KEY, serialized);
+    stored = true;
+  } catch {
+    // Ignore localStorage failure
+  }
+  return stored;
+}
+
+function consumeLineOAuthState() {
+  let raw = null;
+  try {
+    raw = sessionStorage.getItem(LINE_OAUTH_STATE_KEY);
+    sessionStorage.removeItem(LINE_OAUTH_STATE_KEY);
+  } catch {
+    raw = null;
+  }
+  try {
+    if (!raw) {
+      raw = localStorage.getItem(LINE_OAUTH_STATE_KEY);
+    }
+    localStorage.removeItem(LINE_OAUTH_STATE_KEY);
+  } catch {
+    // Ignore localStorage failure
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.createdAt && Date.now() - parsed.createdAt > 15 * 60 * 1000) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function setLineDiagnostic(stage, detail = "") {
+  try {
+    const statusEl = document.getElementById("account-status");
+    if (statusEl) {
+      statusEl.setAttribute("data-line-stage", stage);
+      if (detail) statusEl.setAttribute("data-line-detail", String(detail).slice(0, 180));
+    }
+    localStorage.setItem(
+      "cineradar_line_diag_v1",
+      JSON.stringify({ ts: new Date().toISOString(), stage, detail: String(detail).slice(0, 180) })
+    );
+  } catch {
+    // Ignore diagnostic storage failures
+  }
+}
+
 async function signInWithLine() {
   if (!lineConfig.tokenExchangeEndpoint) {
     if (typeof handlers.onLineSetupNeeded === "function") {
@@ -228,15 +290,12 @@ async function signInWithLine() {
   const codeVerifier = generateRandomBase64Url(32);
   const codeChallenge = await sha256Base64Url(codeVerifier);
 
-  try {
-    sessionStorage.setItem(
-      LINE_OAUTH_STATE_KEY,
-      JSON.stringify({ state, codeVerifier, redirectUri: lineConfig.redirectUri })
-    );
-  } catch {
+  if (!saveLineOAuthState({ state, codeVerifier, redirectUri: lineConfig.redirectUri })) {
     notify("瀏覽器無法寫入暫存狀態，請檢查隱私設定後重試。");
     return;
   }
+
+  setLineDiagnostic("redirecting_to_line", lineConfig.redirectUri);
 
   const params = new URLSearchParams({
     response_type: "code",
@@ -258,7 +317,20 @@ async function handleLineCallbackIfPresent() {
   const state = params.get("state");
   const errorParam = params.get("error");
 
-  if (!code && !errorParam) return;
+  if (!code && !errorParam) {
+    try {
+      const prev = localStorage.getItem("cineradar_line_diag_v1");
+      const statusEl = document.getElementById("account-status");
+      if (prev && statusEl) {
+        const parsed = JSON.parse(prev);
+        if (parsed?.stage) statusEl.setAttribute("data-line-stage", parsed.stage);
+        if (parsed?.detail) statusEl.setAttribute("data-line-detail", parsed.detail);
+      }
+    } catch {
+      // Ignore diagnostic restore failures
+    }
+    return;
+  }
 
   // Clean OAuth query params from address bar immediately
   try {
@@ -270,30 +342,27 @@ async function handleLineCallbackIfPresent() {
 
   if (errorParam) {
     const desc = params.get("error_description") || errorParam;
+    setLineDiagnostic("oauth_error", desc);
     notify(`LINE 登入已取消或失敗：${desc}`);
     return;
   }
 
-  let savedSession = null;
-  try {
-    const raw = sessionStorage.getItem(LINE_OAUTH_STATE_KEY);
-    sessionStorage.removeItem(LINE_OAUTH_STATE_KEY);
-    savedSession = raw ? JSON.parse(raw) : null;
-  } catch {
-    savedSession = null;
-  }
+  const savedSession = consumeLineOAuthState();
 
   if (!savedSession || !savedSession.state || savedSession.state !== state) {
+    setLineDiagnostic("state_mismatch", savedSession ? "state_diff" : "missing_saved_state");
     notify("LINE 登入驗證狀態已過期或不符，請重新點擊 LINE 登入。");
     return;
   }
 
   if (!lineConfig.tokenExchangeEndpoint || !auth) {
+    setLineDiagnostic("missing_endpoint_or_auth");
     notify("尚未設定 LINE 驗證後端端點。");
     return;
   }
 
   try {
+    setLineDiagnostic("exchanging_token");
     notify("正在完成 LINE 帳號驗證…");
     const res = await fetch(lineConfig.tokenExchangeEndpoint, {
       method: "POST",
@@ -306,9 +375,10 @@ async function handleLineCallbackIfPresent() {
     });
     const data = await res.json();
     if (!res.ok || !data.customToken) {
-      throw new Error(data.error || "LINE 驗證失敗");
+      throw new Error(data.error || `LINE 驗證失敗 (${res.status})`);
     }
 
+    setLineDiagnostic("signing_in_firebase");
     const cred = await signInWithCustomToken(auth, data.customToken);
     if (cred && cred.user && data.profile) {
       const updates = {};
@@ -325,9 +395,11 @@ async function handleLineCallbackIfPresent() {
         }
       }
     }
+    setLineDiagnostic("success", cred?.user?.uid || "signed_in");
     notify(`歡迎回來，${data?.profile?.displayName || "LINE 使用者"}！`);
   } catch (err) {
     console.error("LINE callback exchange error:", err);
+    setLineDiagnostic("exchange_error", err?.message || "unknown");
     notify(`LINE 登入失敗：${err?.message || "請稍後再試"}`);
   }
 }
