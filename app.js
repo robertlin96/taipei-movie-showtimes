@@ -43,6 +43,7 @@
     selectedWeek: 0,             // 0..3
     hidePast: true,
     favOnly: false,
+    showAllMovies: false,
     searchQuery: "",
     selectedMovieId: MOVIES[0].id,
     selectedTheaterId: THEATERS[0].id,
@@ -561,7 +562,6 @@
 
     els.btnClearSearch.classList.toggle("hidden", !state.searchQuery);
 
-    const activeDateInfo = getDateInfo(state.dateOffset);
     const minDateInfo = getDateInfo(0);
     const maxDateInfo = getDateInfo(MAX_DAYS - 1);
 
@@ -715,7 +715,18 @@
       state.selectedMovieId = orderedMovies[0].id;
     }
 
-    els.movieGrid.innerHTML = orderedMovies
+    const INITIAL_VISIBLE = 12;
+    const isSearching = Boolean(q);
+    let displayMovies = orderedMovies;
+    if (!isSearching && !state.showAllMovies && orderedMovies.length > INITIAL_VISIBLE) {
+      displayMovies = orderedMovies.slice(0, INITIAL_VISIBLE);
+      if (!displayMovies.some((m) => m.id === state.selectedMovieId)) {
+        const sel = orderedMovies.find((m) => m.id === state.selectedMovieId);
+        if (sel) displayMovies[displayMovies.length - 1] = sel;
+      }
+    }
+
+    const cardsHtml = displayMovies
       .map((m) => {
         const isSelected = m.id === state.selectedMovieId;
         const likeIndex = state.currentUser ? state.likedMovies.indexOf(m.id) : -1;
@@ -775,6 +786,17 @@
         `;
       })
       .join("");
+
+    const expandHtml =
+      !isSearching && orderedMovies.length > INITIAL_VISIBLE
+        ? `<div class="movie-grid-expand-row" style="grid-column: 1 / -1;">
+             <button type="button" class="btn-secondary-action" id="btn-toggle-all-movies">
+               ${state.showAllMovies ? `收合電影清單（只顯示前 ${INITIAL_VISIBLE} 部熱映） ↑` : `展開全部 ${orderedMovies.length} 部雙北熱映電影（還有 ${orderedMovies.length - displayMovies.length} 部） ↓`}
+             </button>
+           </div>`
+        : "";
+
+    els.movieGrid.innerHTML = cardsHtml + expandHtml;
   }
 
   function getFilteredMovieShowtimes(movie) {
@@ -1461,6 +1483,12 @@
 
   // Event Delegation & Bindings
   document.addEventListener("click", (e) => {
+    if (e.target.id === "btn-toggle-all-movies") {
+      state.showAllMovies = !state.showAllMovies;
+      renderMovieGrid();
+      return;
+    }
+
     const retryBtn = e.target.closest("[data-retry-live]");
     if (retryBtn) {
       const off = Number(retryBtn.getAttribute("data-retry-live")) || 0;

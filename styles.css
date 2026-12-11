@@ -247,17 +247,18 @@ body::before {
 .nav-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   border: 0;
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 8px 14px;
+  padding: 7px 11px;
   border-radius: 9px;
   cursor: pointer;
   transition: all 0.16s ease;
+  white-space: nowrap;
 }
 
 .nav-tab:hover {
@@ -422,17 +423,18 @@ body::before {
 .fav-filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   background: var(--bg-elevated);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-  padding: 9px 14px;
+  border-radius: 10px;
+  padding: 7px 11px;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.16s ease;
+  white-space: nowrap;
 }
 
 .fav-filter-btn .star-icon {
@@ -2035,6 +2037,12 @@ body::before {
   font-size: 13px;
   font-weight: 600;
   box-shadow: var(--shadow-lg);
+}
+
+.movie-grid-expand-row {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
 }
 
 @media (max-width: 720px) {
