@@ -118,6 +118,11 @@ body::before {
   border-radius: 999px;
 }
 
+.demo-pill.live-pill {
+  background: #34d399;
+  color: #052e16;
+}
+
 .time-anchor-control {
   display: flex;
   align-items: center;
@@ -157,12 +162,12 @@ body::before {
 
 .clock-readout {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--accent-amber);
   background: var(--accent-amber-soft);
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 
 /* Header */
@@ -179,53 +184,54 @@ body::before {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-top: 14px;
-  padding-bottom: 14px;
+  gap: 12px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   flex-wrap: wrap;
 }
 
 .brand-block {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .brand-logo {
   position: relative;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   background: linear-gradient(135deg, #f59e0b, #e11d48);
   display: grid;
   place-items: center;
-  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.25);
+  box-shadow: 0 6px 14px rgba(245, 158, 11, 0.22);
   flex-shrink: 0;
 }
 
 .logo-play {
-  font-size: 16px;
+  font-size: 12px;
   color: #fff;
   margin-left: 2px;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 
 .brand-en {
   font-weight: 700;
   color: var(--accent-amber);
-  font-size: 15px;
-  margin-left: 4px;
+  font-size: 12.5px;
+  margin-left: 3px;
 }
 
 .brand-subtitle {
   margin: 1px 0 0;
-  font-size: 12px;
+  font-size: 10.5px;
   color: var(--text-muted);
 }
 
@@ -268,34 +274,38 @@ body::before {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 10px;
 }
 
 .sync-account {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 4px 6px 4px 10px;
+  gap: 10px;
+  background: rgba(28, 10, 16, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.26);
+  border-radius: 13px;
+  padding: 6px 9px 6px 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 .account-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  max-width: 170px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  max-width: 190px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .account-avatar {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   object-fit: cover;
   border: 1px solid var(--border-strong);
@@ -305,21 +315,22 @@ body::before {
 .google-auth-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   background: #fffbeb;
   color: #1f0c12;
   border: 0;
-  border-radius: 7px;
-  padding: 5px 10px;
+  border-radius: 9px;
+  padding: 8px 14px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  transition: filter 0.15s ease, transform 0.12s ease;
 }
 
 .google-auth-btn:hover:not(:disabled) {
   filter: brightness(0.95);
+  transform: translateY(-1px);
 }
 
 .google-auth-btn:disabled {
@@ -328,29 +339,30 @@ body::before {
 }
 
 .google-g-icon {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
 }
 
 .line-auth-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   background: #06c755;
   color: #ffffff;
   border: 0;
-  border-radius: 7px;
-  padding: 5px 10px;
+  border-radius: 9px;
+  padding: 8px 14px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  transition: filter 0.15s ease, transform 0.12s ease;
 }
 
 .line-auth-btn:hover:not(:disabled) {
   filter: brightness(1.06);
+  transform: translateY(-1px);
 }
 
 .line-auth-btn:disabled {
@@ -359,20 +371,20 @@ body::before {
 }
 
 .line-icon {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
 }
 
 .google-signout-btn {
-  background: rgba(225, 29, 72, 0.22);
-  border: 1px solid rgba(251, 191, 36, 0.24);
+  background: rgba(225, 29, 72, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.3);
   color: #fde68a;
-  border-radius: 7px;
-  padding: 5px 9px;
+  border-radius: 9px;
+  padding: 8px 14px;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -414,10 +426,10 @@ body::before {
   background: var(--bg-elevated);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 8px 13px;
+  border-radius: 11px;
+  padding: 9px 14px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.16s ease;

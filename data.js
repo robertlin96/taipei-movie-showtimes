@@ -115,19 +115,34 @@
       bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/detail.aspx?id=20"
     },
     {
-      id: "st-today",
-      brand: "showtimes",
-      name: "台北今日秀泰影城",
-      city: "taipei",
-      district: "萬華區",
-      zone: "北車／西門",
-      address: "台北市萬華區峨眉街52號",
-      mrt: "捷運西門站 6 號出口 步行約 4 分鐘",
-      formats: ["2D"],
+      id: "vs-zhonghe",
+      brand: "vieshow",
+      name: "中和環球威秀影城",
+      city: "new-taipei",
+      district: "中和區",
+      zone: "中永和",
+      address: "新北市中和區中山路三段122號4樓",
+      mrt: "捷運中原站 / 環球購物中心接駁車",
+      formats: ["2D", "ATMOS"],
       baseAdultPrice: 330,
+      earlyDiscount: 55,
+      studentDiscount: 30,
+      bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/index.aspx"
+    },
+    {
+      id: "st-dome",
+      brand: "showtimes",
+      name: "大巨蛋秀泰影城",
+      city: "taipei",
+      district: "信義區",
+      zone: "信義／東區",
+      address: "台北市信義區忠孝東路四段515號",
+      mrt: "捷運國父紀念館站 5 號出口 步行約 3 分鐘",
+      formats: ["2D", "4DX", "TITAN"],
+      baseAdultPrice: 360,
       earlyDiscount: 50,
       studentDiscount: 30,
-      bookingUrl: "https://www.showtimes.com.tw/programs?corpId=2"
+      bookingUrl: "https://www.showtimes.com.tw/"
     },
     {
       id: "st-xinxin",
@@ -145,19 +160,19 @@
       bookingUrl: "https://www.showtimes.com.tw/programs?corpId=1"
     },
     {
-      id: "st-banqiao",
+      id: "st-tucheng",
       brand: "showtimes",
-      name: "板橋秀泰影城",
+      name: "土城秀泰影城",
       city: "new-taipei",
-      district: "板橋區",
+      district: "土城區",
       zone: "板橋／土城",
-      address: "新北市板橋區縣民大道二段3號",
-      mrt: "捷運府中站 2 號出口 / 板橋站 步行約 6 分鐘",
+      address: "新北市土城區學府路二段210號",
+      mrt: "捷運海山站 3 號出口 步行約 5 分鐘",
       formats: ["2D", "ATMOS"],
       baseAdultPrice: 320,
       earlyDiscount: 50,
       studentDiscount: 30,
-      bookingUrl: "https://www.showtimes.com.tw/programs?corpId=10"
+      bookingUrl: "https://www.showtimes.com.tw/"
     },
     {
       id: "st-shulin",
@@ -190,21 +205,6 @@
       bookingUrl: "https://www.ambassador.com.tw/home/MovieList?TheaterId=3"
     },
     {
-      id: "amb-zhonghe",
-      brand: "ambassador",
-      name: "國賓影城＠中和環球",
-      city: "new-taipei",
-      district: "中和區",
-      zone: "中永和",
-      address: "新北市中和區中山路三段122號4樓",
-      mrt: "捷運中原站 / 環球購物中心接駁車",
-      formats: ["2D", "ATMOS"],
-      baseAdultPrice: 310,
-      earlyDiscount: 50,
-      studentDiscount: 30,
-      bookingUrl: "https://www.ambassador.com.tw/home/MovieList?TheaterId=5"
-    },
-    {
       id: "amb-xinzhuang",
       brand: "ambassador",
       name: "國賓影城＠新莊晶冠廣場",
@@ -228,7 +228,7 @@
       zone: "中山／大直",
       address: "台北市中山區敬業三路22號6樓",
       mrt: "捷運劍南路站 3 號出口 步行約 3 分鐘",
-      formats: ["2D", "IMAX"],
+      formats: ["2D", "IMAX", "ATMOS"],
       baseAdultPrice: 350,
       earlyDiscount: 60,
       studentDiscount: 30,
@@ -245,6 +245,21 @@
       mrt: "捷運南港站 2A 出口 連通道直達",
       formats: ["2D", "LUXE"],
       baseAdultPrice: 330,
+      earlyDiscount: 50,
+      studentDiscount: 30,
+      bookingUrl: "https://www.centuryasia.com.tw/"
+    },
+    {
+      id: "ca-yonghe",
+      brand: "centuryasia",
+      name: "永和喜樂時代影城",
+      city: "new-taipei",
+      district: "永和區",
+      zone: "中永和",
+      address: "新北市永和區中山路一段238號4樓",
+      mrt: "捷運頂溪站 1 號出口 步行約 10 分鐘",
+      formats: ["2D", "LUXE"],
+      baseAdultPrice: 320,
       earlyDiscount: 50,
       studentDiscount: 30,
       bookingUrl: "https://www.centuryasia.com.tw/"
@@ -509,11 +524,14 @@
 
   window.CineRadarData = {
     MAX_DAYS,
+    LIVE_ENDPOINT: "https://cineradar-line-auth.jasontatumw516mo.workers.dev/showtimes",
     BRANDS,
     FORMAT_META,
     THEATERS,
     MOVIES,
     getTargetDate,
+    getTimePeriod,
+    calculatePricing,
     generateShowtimesForDate,
     minutesToHHMM
   };

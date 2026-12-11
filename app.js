@@ -1,8 +1,18 @@
 (function () {
   "use strict";
 
-  const { MAX_DAYS, BRANDS, FORMAT_META, THEATERS, MOVIES, getTargetDate, generateShowtimesForDate, minutesToHHMM } =
-    window.CineRadarData;
+  const {
+    MAX_DAYS,
+    LIVE_ENDPOINT,
+    BRANDS,
+    FORMAT_META,
+    THEATERS,
+    MOVIES,
+    getTargetDate,
+    getTimePeriod,
+    calculatePricing,
+    minutesToHHMM
+  } = window.CineRadarData;
 
   const STORAGE_KEY_FAVS = "cineradar_fav_theaters_v1";
   const STORAGE_KEY_SAVED_SHOWTIMES = "cineradar_saved_showtimes_v1";
@@ -31,7 +41,6 @@
     view: "movie",               // "movie" | "theater"
     dateOffset: 0,               // 0..27 (4 weeks)
     selectedWeek: 0,             // 0..3
-    timeMode: "demo",            // "real" | "demo" (12:30)
     hidePast: true,
     favOnly: false,
     searchQuery: "",
@@ -55,7 +64,11 @@
     modalQty: 2
   };
 
-  const showtimeCache = new Map();
+  const liveDayCache = new Map();
+  const liveInflight = new Map();
+  const publishedDatesSet = new Set();
+  const movieRegistry = new Map(MOVIES.map((m) => [m.id, m]));
+  let hasLoadedTodayLive = false;
 
   function loadFavorites() {
     try {
@@ -103,12 +116,36 @@
     }
   }
 
+  function findMovieById(id) {
+    return movieRegistry.get(id) || MOVIES.find((m) => m.id === id) || null;
+  }
+
+  function getActiveMoviesForOffset(offset = state.dateOffset) {
+    const info = getDateInfo(offset);
+    const entry = liveDayCache.get(info.isoDate);
+    if (entry && entry.status === "ready") {
+      return entry.movies;
+    }
+    if (entry && entry.status === "unpublished") {
+      return [];
+    }
+    const todayEntry = liveDayCache.get(getDateInfo(0).isoDate);
+    if (todayEntry && todayEntry.status === "ready") {
+      return todayEntry.movies;
+    }
+    return [];
+  }
+
   function pruneActiveLikedMovies(rawIds) {
-    const activeMovieIds = new Set(MOVIES.map((m) => m.id));
     const seen = new Set();
     const result = [];
+    const todayEntry = liveDayCache.get(getDateInfo(0).isoDate);
+    const activeMovieIds =
+      hasLoadedTodayLive && todayEntry && todayEntry.status === "ready"
+        ? new Set(todayEntry.movies.map((m) => m.id))
+        : null;
     (rawIds || []).forEach((id) => {
-      if (activeMovieIds.has(id) && !seen.has(id)) {
+      if (!seen.has(id) && (!activeMovieIds || activeMovieIds.has(id))) {
         seen.add(id);
         result.push(id);
       }
@@ -118,11 +155,11 @@
 
   function toggleLikedMovie(movieId) {
     if (!state.currentUser) {
-      showToast("請先點擊右上角「使用 Google 登入」以啟用愛心置頂功能");
+      showToast("請先點擊右上方「Google 登入」或「LINE 登入」以啟用愛心置頂功能");
       return;
     }
     const idx = state.likedMovies.indexOf(movieId);
-    const movie = MOVIES.find((m) => m.id === movieId);
+    const movie = findMovieById(movieId);
     const title = movie ? movie.title : "此電影";
     if (idx >= 0) {
       state.likedMovies.splice(idx, 1);
@@ -176,7 +213,7 @@
       state.savedShowtimes.splice(idx, 1);
       showToast("已從「我的場次」移除");
     } else {
-      const movie = MOVIES.find((m) => m.id === s.movieId);
+      const movie = findMovieById(s.movieId);
       const theater = THEATERS.find((t) => t.id === s.theaterId);
       const info = getDateInfo(s.dateOffset);
       state.savedShowtimes.push({
@@ -197,7 +234,7 @@
       state.savedShowtimes.sort((a, b) =>
         `${a.isoDate} ${a.startTime}`.localeCompare(`${b.isoDate} ${b.startTime}`)
       );
-      showToast(state.currentUser ? "已收藏場次並同步到 Google 帳號" : "已收藏場次（登入 Google 可跨裝置同步）");
+      showToast(state.currentUser ? "已收藏場次並同步到雲端帳號" : "已收藏場次（登入 Google / LINE 可跨裝置同步）");
     }
     saveSavedShowtimesLocal();
     syncCloudState();
@@ -207,17 +244,122 @@
     }
   }
 
-  function getShowtimes(dateOffset) {
-    if (!showtimeCache.has(dateOffset)) {
-      showtimeCache.set(dateOffset, generateShowtimesForDate(dateOffset));
+  function enrichLivePayload(data, dateOffset) {
+    const info = getDateInfo(dateOffset);
+    const theaterById = Object.fromEntries(THEATERS.map((t) => [t.id, t]));
+    const movies = Array.isArray(data.movies) ? data.movies : [];
+    const movieById = new Map();
+    movies.forEach((m) => {
+      movieById.set(m.id, m);
+      movieRegistry.set(m.id, m);
+    });
+
+    const enriched = [];
+    (data.showtimes || []).forEach((raw) => {
+      const theater = theaterById[raw.theaterId];
+      const movie = movieById.get(raw.movieId);
+      if (!theater || !movie) return;
+      const format = FORMAT_META[raw.format] ? raw.format : "2D";
+      const startMinutes = Number(raw.startMinutes);
+      const endMinutes = startMinutes + (movie.runtime || 110);
+      const pricing = calculatePricing(theater, movie, format, startMinutes, info.isWeekend);
+      enriched.push({
+        id: `${dateOffset}-${theater.id}-${movie.id}-${format}-${startMinutes}-${raw.hallLabel || ""}`,
+        dateOffset,
+        theaterId: theater.id,
+        movieId: movie.id,
+        format,
+        hallLabel: raw.hallLabel || (format === "2D" ? "數位 2D" : FORMAT_META[format].label),
+        startMinutes,
+        endMinutes,
+        startTime: raw.startTime || minutesToHHMM(startMinutes),
+        endTime: minutesToHHMM(endMinutes),
+        period: getTimePeriod(startMinutes),
+        pricing,
+        bookingUrl: theater.bookingUrl,
+        isLive: true
+      });
+    });
+
+    return { movies, showtimes: enriched };
+  }
+
+  async function ensureLiveShowtimesLoaded(dateOffset, forceRefresh = false) {
+    const info = getDateInfo(dateOffset);
+    const isoDate = info.isoDate;
+    if (!forceRefresh) {
+      const existing = liveDayCache.get(isoDate);
+      if (existing && (existing.status === "ready" || existing.status === "unpublished")) {
+        return;
+      }
     }
-    return showtimeCache.get(dateOffset);
+    if (liveInflight.has(isoDate)) return liveInflight.get(isoDate);
+
+    liveDayCache.set(isoDate, { status: "loading", movies: [], showtimes: [] });
+
+    const reqPromise = (async () => {
+      try {
+        const res = await fetch(`${LIVE_ENDPOINT}?date=${encodeURIComponent(isoDate)}`, {
+          cache: "no-store"
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        (data.publishedDates || []).forEach((d) => publishedDatesSet.add(d));
+        const { movies, showtimes } = enrichLivePayload(data, dateOffset);
+        const isPublished = Boolean(data.isPublished && showtimes.length > 0 && movies.length > 0);
+        if (isPublished) publishedDatesSet.add(isoDate);
+        liveDayCache.set(isoDate, {
+          status: isPublished ? "ready" : "unpublished",
+          sourceName: data.sourceName || "開眼電影網即時時刻表",
+          publishedDates: data.publishedDates || [],
+          fetchedAt: data.fetchedAt || new Date().toISOString(),
+          theaterStats: data.theaterStats || { total: THEATERS.length, succeeded: THEATERS.length },
+          movies,
+          showtimes
+        });
+
+        if (dateOffset === 0) {
+          hasLoadedTodayLive = true;
+          if (state.currentUser && state.likedMovies.length > 0) {
+            const pruned = pruneActiveLikedMovies(state.likedMovies);
+            if (pruned.length !== state.likedMovies.length) {
+              state.likedMovies = pruned;
+              syncCloudState();
+            }
+          }
+          // Pre-warm tomorrow silently if today just succeeded
+          if (publishedDatesSet.has(getDateInfo(1).isoDate) && !liveDayCache.has(getDateInfo(1).isoDate)) {
+            ensureLiveShowtimesLoaded(1);
+          }
+        }
+      } catch (err) {
+        liveDayCache.set(isoDate, {
+          status: "error",
+          errorMessage: err?.message || "無法取得即時資料",
+          movies: [],
+          showtimes: []
+        });
+      } finally {
+        liveInflight.delete(isoDate);
+        renderAll();
+      }
+    })();
+
+    liveInflight.set(isoDate, reqPromise);
+    return reqPromise;
+  }
+
+  function getShowtimes(dateOffset) {
+    const info = getDateInfo(dateOffset);
+    const entry = liveDayCache.get(info.isoDate);
+    if (!entry) {
+      ensureLiveShowtimesLoaded(dateOffset);
+      return [];
+    }
+    return entry.status === "ready" ? entry.showtimes : [];
   }
 
   function getCurrentAnchorMinutes() {
-    if (state.timeMode === "demo") {
-      return 12 * 60 + 30; // 12:30 golden afternoon anchor
-    }
     const now = new Date();
     return now.getHours() * 60 + now.getMinutes();
   }
@@ -298,8 +440,7 @@
     btnToday: document.getElementById("btn-today"),
     datePickerInput: document.getElementById("date-picker-input"),
     clockReadout: document.getElementById("clock-readout"),
-    btnTimeReal: document.getElementById("btn-time-real"),
-    btnTimeDemo: document.getElementById("btn-time-demo"),
+    liveSourceStatus: document.getElementById("live-source-status"),
     tabByMovie: document.getElementById("tab-by-movie"),
     tabByTheater: document.getElementById("tab-by-theater"),
     btnToggleFavOnly: document.getElementById("btn-toggle-fav-only"),
@@ -384,14 +525,27 @@
     const clamped = Math.max(0, Math.min(MAX_DAYS - 1, Number(nextOffset) || 0));
     state.dateOffset = clamped;
     state.selectedWeek = Math.floor(clamped / 7);
+    ensureLiveShowtimesLoaded(clamped);
     renderAll();
   }
 
   function renderTopBar() {
     const anchor = getCurrentAnchorMinutes();
     els.clockReadout.textContent = minutesToHHMM(anchor);
-    els.btnTimeReal.classList.toggle("is-active", state.timeMode === "real");
-    els.btnTimeDemo.classList.toggle("is-active", state.timeMode === "demo");
+
+    const activeDateInfo = getDateInfo(state.dateOffset);
+    const activeEntry = liveDayCache.get(activeDateInfo.isoDate);
+    if (els.liveSourceStatus) {
+      if (!activeEntry || activeEntry.status === "loading") {
+        els.liveSourceStatus.textContent = `正在連線開眼電影網，載入 ${activeDateInfo.full} 雙北 ${THEATERS.length} 間影城真實場次…`;
+      } else if (activeEntry.status === "ready") {
+        els.liveSourceStatus.textContent = `資料來源：${activeEntry.sourceName}（${activeDateInfo.full} · 共 ${activeEntry.movies.length} 部熱映 / ${activeEntry.showtimes.length} 場真實場次；餘位請依官網即時查詢）`;
+      } else if (activeEntry.status === "unpublished") {
+        els.liveSourceStatus.textContent = `${activeDateInfo.full} 影城尚未公布正式時刻表（雙北影城通常提前 3–5 天公布場次）。`;
+      } else {
+        els.liveSourceStatus.textContent = `即時時刻表連線失敗（${activeEntry.errorMessage || "請稍後重試"}）。`;
+      }
+    }
 
     els.tabByMovie.classList.toggle("is-active", state.view === "movie");
     els.tabByTheater.classList.toggle("is-active", state.view === "theater");
@@ -446,10 +600,23 @@
     els.dateTabs.innerHTML = dayOffsets
       .map((offset) => {
         const info = getDateInfo(offset);
-        const dayShowtimes = getShowtimes(offset);
+        const entry = liveDayCache.get(info.isoDate);
+        const dayShowtimes = entry && entry.status === "ready" ? entry.showtimes : [];
         const movieCount = new Set(dayShowtimes.map((s) => s.movieId)).size;
         const active = state.dateOffset === offset ? "is-active" : "";
         const weekendClass = info.isWeekend ? "is-weekend" : "";
+        let metaText = "尚未查詢";
+        if (entry && entry.status === "loading") {
+          metaText = "載入中…";
+        } else if (entry && entry.status === "ready") {
+          metaText = `${movieCount} 部 · ${dayShowtimes.length} 場`;
+        } else if (publishedDatesSet.has(info.isoDate)) {
+          metaText = "有真實場次";
+        } else if (entry && entry.status === "unpublished") {
+          metaText = "尚未排片";
+        } else if (publishedDatesSet.size > 0) {
+          metaText = "未公布";
+        }
         return `
           <button type="button" class="date-tab ${active} ${weekendClass}" data-date-offset="${offset}" role="tab" aria-selected="${state.dateOffset === offset}">
             <div class="date-tab-top">
@@ -457,7 +624,7 @@
               ${info.isWeekend ? '<span class="weekend-dot" title="週末場次"></span>' : ""}
             </div>
             <span class="date-tab-sub">${escapeHtml(info.sub)}${info.isWeekend ? " · 週末" : ""}</span>
-            <span class="date-tab-meta">${movieCount} 部 · ${dayShowtimes.length} 場</span>
+            <span class="date-tab-meta">${metaText}</span>
           </button>
         `;
       })
@@ -465,8 +632,50 @@
   }
 
   function renderMovieGrid() {
+    const activeDateInfo = getDateInfo(state.dateOffset);
+    const activeEntry = liveDayCache.get(activeDateInfo.isoDate);
+    if (!activeEntry || activeEntry.status === "loading") {
+      els.movieCountPill.textContent = "載入真實場次中…";
+      els.movieGrid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <h3>正在從開眼電影網同步 ${escapeHtml(activeDateInfo.full)} 雙北即時時刻表…</h3>
+          <p>系統正抓取 14 間雙北影城真實場次資料，約需 1 秒，請稍候。</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (activeEntry.status === "error") {
+      els.movieCountPill.textContent = "連線異常";
+      els.movieGrid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <h3>無法取得即時電影時刻表</h3>
+          <p>錯誤訊息：${escapeHtml(activeEntry.errorMessage || "網路請求失敗")}。</p>
+          <button type="button" class="btn-primary-cta" style="margin-top:12px;" data-retry-live="${state.dateOffset}">重新連線取得真實資料</button>
+        </div>
+      `;
+      return;
+    }
+
+    if (activeEntry.status === "unpublished") {
+      const pubButtons = Array.from(publishedDatesSet)
+        .sort()
+        .map((iso) => `<button type="button" class="filter-chip" data-jump-iso="${escapeHtml(iso)}">${escapeHtml(iso.slice(5).replace("-", "/"))}</button>`)
+        .join("");
+      els.movieCountPill.textContent = "尚未公布排片";
+      els.movieGrid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <h3>${escapeHtml(activeDateInfo.full)} 影城尚未公布真實時刻表</h3>
+          <p>雙北連鎖影城通常只提前 3–5 天公布正式排片表，因此該日目前沒有真實場次資料。</p>
+          ${pubButtons ? `<div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;"><span style="font-size:12.5px; color:var(--text-muted);">點選目前已公布真實場次的日期：</span>${pubButtons}</div>` : ""}
+        </div>
+      `;
+      return;
+    }
+
+    const activeMovies = getActiveMoviesForOffset(state.dateOffset);
     const q = state.searchQuery.trim();
-    const visibleMovies = MOVIES.filter((m) => {
+    const visibleMovies = activeMovies.filter((m) => {
       if (!q) return true;
       // Also keep selected movie or match by movie fields; if query matches a theater/zone, still show all movies
       const matchesMovie = matchesSearch([m.title, m.enTitle, ...m.genres, ...m.formats], q);
@@ -539,15 +748,19 @@
           ? `<span class="poster-pin-badge">♥ 置頂 #${likeIndex + 1}</span>`
           : `<span class="poster-tag">${escapeHtml(m.posterTag)}</span>`;
 
+        const posterImgHtml = m.posterImage
+          ? `<img class="movie-poster-img" src="${escapeHtml(m.posterImage)}" alt="${escapeHtml(m.title)} 電影海報" loading="lazy" referrerpolicy="no-referrer" />`
+          : "";
+
         return `
           <div class="movie-card ${isSelected ? "is-selected" : ""} ${isLiked ? "is-liked" : ""}" data-movie-id="${m.id}" role="option" tabindex="0" aria-selected="${isSelected}">
             <div class="movie-poster" style="background: ${m.posterTheme};">
-              <img class="movie-poster-img" src="${escapeHtml(m.posterImage)}" alt="${escapeHtml(m.title)} 電影海報" loading="lazy" />
+              ${posterImgHtml}
               <div class="poster-top-badges">
                 ${topLeftTagHtml}
                 <span class="poster-score">★ ${escapeHtml(m.score)}</span>
               </div>
-              <span class="poster-bottom-en">${escapeHtml(m.enTitle)}</span>
+              <span class="poster-bottom-en">${escapeHtml(m.enTitle || m.title)}</span>
               ${heartBtnHtml}
             </div>
             <div class="movie-card-body">
@@ -632,20 +845,24 @@
 
     const activeDateInfo = getDateInfo(state.dateOffset);
 
+    const heroPosterHtml = movie.posterImage
+      ? `<img class="selected-movie-poster" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)} 電影海報" referrerpolicy="no-referrer" />`
+      : `<div class="selected-movie-poster" style="background:${movie.posterTheme};"></div>`;
+
     els.selectedMoviePanel.innerHTML = `
       <div class="selected-movie-top">
         <div class="selected-movie-hero-left">
-          <img class="selected-movie-poster" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)} 電影海報" />
+          ${heroPosterHtml}
           <div class="selected-movie-info">
             <div class="selected-movie-kicker">
-              <span>正在比對 ${escapeHtml(activeDateInfo.full)} 場次</span>
+              <span>正在比對 ${escapeHtml(activeDateInfo.full)} 真實場次</span>
               <span>•</span>
               <span>${escapeHtml(movie.genres.join(" / "))}</span>
               <span>•</span>
-              <span>導演：${escapeHtml(movie.director)}</span>
+              <span>來源：${escapeHtml(movie.director)}</span>
             </div>
             <h2 class="selected-movie-title">${escapeHtml(movie.title)}</h2>
-            <div class="selected-movie-en">${escapeHtml(movie.enTitle)} ｜ ${escapeHtml(movie.rating)} ｜ 片長 ${movie.runtime} 分鐘${movie.runtimeSurcharge ? `（片長加價 +$${movie.runtimeSurcharge}）` : ""}</div>
+            <div class="selected-movie-en">${movie.enTitle ? `${escapeHtml(movie.enTitle)} ｜ ` : ""}${escapeHtml(movie.rating)} ｜ 片長 ${movie.runtime} 分鐘${movie.runtimeSurcharge ? `（片長加價 +$${movie.runtimeSurcharge}）` : ""}</div>
             <p class="selected-movie-summary">${escapeHtml(movie.summary)}</p>
           </div>
         </div>
@@ -941,7 +1158,8 @@
       return true;
     });
 
-    const movieBlocksHtml = MOVIES.map((movie) => {
+    const activeMovies = getActiveMoviesForOffset(state.dateOffset);
+    const movieBlocksHtml = activeMovies.map((movie) => {
       const list = dayShowtimes
         .filter((s) => s.movieId === movie.id)
         .sort((a, b) => a.startMinutes - b.startMinutes);
@@ -989,7 +1207,7 @@
         <div class="theater-movie-block">
           <div class="theater-movie-head">
             <div class="theater-movie-title-wrap">
-              <img class="theater-movie-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" loading="lazy" />
+              ${movie.posterImage ? `<img class="theater-movie-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" loading="lazy" referrerpolicy="no-referrer" />` : ""}
               <div>
                 <h3 class="theater-movie-title">${escapeHtml(movie.title)}</h3>
                 <span style="font-size: 12px; color: var(--text-muted);">${escapeHtml(movie.rating)} · ${movie.runtime} 分鐘 · ${escapeHtml(movie.genres.join(" / "))}</span>
@@ -1051,7 +1269,12 @@
     const s = state.modalShowtime;
     if (!s) return;
 
-    const movie = MOVIES.find((m) => m.id === s.movieId);
+    const movie = findMovieById(s.movieId) || {
+      id: s.movieId,
+      title: s.movieId,
+      posterImage: "",
+      runtime: 110
+    };
     const theater = THEATERS.find((t) => t.id === s.theaterId);
     const brand = BRANDS[theater.brand];
     const fmtMeta = FORMAT_META[s.format];
@@ -1097,7 +1320,7 @@
 
     els.modalBody.innerHTML = `
       <div class="modal-movie-header modal-header-row">
-        <img class="modal-poster-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" />
+        ${movie.posterImage ? `<img class="modal-poster-thumb" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)}" referrerpolicy="no-referrer" />` : ""}
         <div>
           <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
           <h2 class="modal-title" id="modal-title">${escapeHtml(movie.title)}</h2>
@@ -1117,8 +1340,8 @@
       </div>
 
       <div class="option-c-notice">
-        <strong>如何查看剩餘座位？</strong>（Option C 模式）<br />
-        各家影城即時餘位需直接於官方訂票系統選位確認。可先在下方試算票價，再一鍵跳轉 <strong>${escapeHtml(brand.name)}</strong> 官方頁面查看座位圖。
+        <strong>如何查看即時剩餘座位？</strong>（開眼電影網真實時刻表）<br />
+        各影城剩餘座位數為即時動態選位資料，需直接於官方訂票系統確認。下方先依影城定價結構為您試算參考票價，點選按鈕即可前往 <strong>${escapeHtml(brand.name)}</strong> 官網選位。
       </div>
 
       <div class="ticket-calc-box">
@@ -1216,7 +1439,14 @@
 
     if (state.view === "movie") {
       renderMovieGrid();
-      const movie = MOVIES.find((m) => m.id === state.selectedMovieId) || MOVIES[0];
+      const activeMovies = getActiveMoviesForOffset(state.dateOffset);
+      if (activeMovies.length === 0) {
+        els.selectedMoviePanel.innerHTML = "";
+        els.resultsSummary.textContent = "目前此日期沒有可比對的場次";
+        els.theaterResultsList.innerHTML = "";
+        return;
+      }
+      const movie = activeMovies.find((m) => m.id === state.selectedMovieId) || activeMovies[0];
       if (state.formatFilter !== "all" && !movie.formats.includes(state.formatFilter)) {
         state.formatFilter = "all";
       }
@@ -1231,10 +1461,28 @@
 
   // Event Delegation & Bindings
   document.addEventListener("click", (e) => {
-    const timeBtn = e.target.closest("[data-time-mode]");
-    if (timeBtn) {
-      state.timeMode = timeBtn.getAttribute("data-time-mode");
+    const retryBtn = e.target.closest("[data-retry-live]");
+    if (retryBtn) {
+      const off = Number(retryBtn.getAttribute("data-retry-live")) || 0;
+      ensureLiveShowtimesLoaded(off, true);
       renderAll();
+      return;
+    }
+
+    const jumpIsoBtn = e.target.closest("[data-jump-iso]");
+    if (jumpIsoBtn) {
+      const iso = jumpIsoBtn.getAttribute("data-jump-iso");
+      if (iso) {
+        const parts = iso.split("-").map(Number);
+        if (parts.length === 3) {
+          const picked = new Date(parts[0], parts[1] - 1, parts[2]);
+          const today = getTargetDate(0);
+          const diffDays = Math.round((picked - today) / (1000 * 60 * 60 * 24));
+          if (diffDays >= 0 && diffDays < MAX_DAYS) {
+            setDateOffset(diffDays);
+          }
+        }
+      }
       return;
     }
 
@@ -1252,6 +1500,7 @@
       const candidateOffset = Math.min(MAX_DAYS - 1, nextWeek * 7 + dayOfWeekInWeek);
       state.selectedWeek = nextWeek;
       state.dateOffset = candidateOffset;
+      ensureLiveShowtimesLoaded(candidateOffset);
       renderAll();
       return;
     }
@@ -1361,7 +1610,7 @@
 
     if (e.target.id === "btn-copy-showtime" && state.modalShowtime) {
       const s = state.modalShowtime;
-      const movie = MOVIES.find((m) => m.id === s.movieId);
+      const movie = findMovieById(s.movieId) || { title: s.movieId };
       const theater = THEATERS.find((t) => t.id === s.theaterId);
       const dateInfo = getDateInfo(s.dateOffset);
       const summary = `${movie.title}｜${theater.name}｜${FORMAT_META[s.format].label}｜${dateInfo.label} ${s.startTime}（~${s.endTime} 散場）｜參考票價 $${s.pricing.displayMinPrice} 起`;
@@ -1597,5 +1846,11 @@
     }
   });
 
+  ensureLiveShowtimesLoaded(0);
   renderAll();
+  setInterval(() => {
+    const clockEl = els.clockReadout;
+    if (clockEl) clockEl.textContent = minutesToHHMM(getCurrentAnchorMinutes());
+    if (state.dateOffset === 0) renderAll();
+  }, 30000);
 })();

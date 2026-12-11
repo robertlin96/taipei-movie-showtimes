@@ -7,24 +7,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211b" />
+  <link rel="stylesheet" href="styles.css?v=20261211c" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Demo Info Bar -->
+    <!-- Top Live Info Bar -->
     <div class="demo-banner">
       <div class="container demo-banner-inner">
         <div class="demo-banner-text">
-          <span class="demo-pill">Option C 展示版</span>
-          <span>涵蓋雙北 13 間連鎖影城模擬場次與定價參考；即時剩餘座位與最終結帳價格將導引至各影城官網確認。</span>
+          <span class="demo-pill live-pill">即時真實時刻表</span>
+          <span id="live-source-status">正在連線開眼電影網載入雙北 14 間影城即時場次與參考票價…</span>
         </div>
-        <div class="time-anchor-control" aria-label="時間基準設定">
-          <span class="time-anchor-label">時間基準：</span>
-          <div class="segmented-mini" role="group" aria-label="切換時間基準">
-            <button type="button" class="seg-btn" id="btn-time-real" data-time-mode="real">目前時間</button>
-            <button type="button" class="seg-btn is-active" id="btn-time-demo" data-time-mode="demo">模擬 12:30</button>
-          </div>
-          <span class="clock-readout" id="clock-readout">12:30</span>
+        <div class="time-anchor-control" aria-label="現在系統時間">
+          <span class="time-anchor-label">現在時間：</span>
+          <span class="clock-readout" id="clock-readout">--:--</span>
         </div>
       </div>
     </div>
@@ -254,8 +250,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=20261204b"></script>
-  <script src="app.js?v=20261204b"></script>
+  <script src="data.js?v=20261211c"></script>
+  <script src="app.js?v=20261211c"></script>
   <script type="module" src="firebase-sync.js?v=20261211a"></script>
 </body>
 </html>
