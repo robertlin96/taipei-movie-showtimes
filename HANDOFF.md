@@ -57,19 +57,18 @@
 
 ## 3. 目前進度與下次接續待辦事項
 
-### 已完成：LINE 登入後端 Custom Token 修正與前端強化
+### 已完成：LINE 登入後端 Custom Token 修正與端到端驗證通過
 - 已於 Cloudflare Worker `cineradar-line-auth` 填入並啟用 `FIREBASE_CLIENT_EMAIL`、`FIREBASE_PRIVATE_KEY` 與 `LINE_CHANNEL_SECRET`（Encrypted Secret）。
 - 針對實測出現的 `auth/invalid-custom-token` 錯誤，透過 Firebase IdentityToolkit REST API 交叉驗證後，確認問題為 `backend/cloudflare-worker/worker.js` 的 `aud` 欄位路徑誤差；已修正為 `https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit`（實測回傳 `HTTP 200` 通過），同步推送至 GitHub（`a48f4da`）並重新部署 Cloudflare Worker（版本 `de4bb5e5`）。
-- 已更新 `firebase-sync.js?v=20261211a`，讓 LINE OAuth PKCE `state` / `codeVerifier` 同時保存於 `localStorage` 與 `sessionStorage` 並記錄回呼診斷階段。
+- 已更新 `firebase-sync.js?v=20261211a`，讓 LINE OAuth PKCE `state` / `codeVerifier` 同時保存於 `localStorage` 與 `sessionStorage` 並記錄回呼診斷階段；線上實測已記錄 `data-line-stage="success"`（成功取得 LINE Custom Token 並完成 Firebase Auth 登入）。
 
 ### 已完成：透過 Figma MCP 設計並替換電影院與爆米花主題背景
 - 已於 Figma（帳號 `Robert.`）透過 Figma MCP 建立設計檔 [`CineRadar Cinema Popcorn Theme`](https://www.figma.com/design/lx0gXnxywMLdnVfUg835GP)（畫布節點 `1:3`，`1920x1080`）。
-- 於 Figma 內結合生成式影像圖層與酒紅天鵝絨漸層遮罩、爆米花金柔光及銀幕微光圖層，匯出並最佳化為 `assets/bg/cinema-popcorn-bg.jpg`（`1920x1080`），已更新 `styles.css` 與 `index.html?v=20261211b` 並部署。
+- 於 Figma 內結合生成式影像圖層與酒紅天鵝絨漸層遮罩、爆米花金柔光及銀幕微光圖層，匯出並最佳化為 `assets/bg/cinema-popcorn-bg.jpg`（`1920x1080`），已更新 `styles.css` 與 `index.html?v=20261211b` 並部署（0 console errors）。
 
-### 待確認事項（僅餘使用者實機點擊驗證與安全收尾）
-1. 請於網站右上角點擊 **`LINE 登入`** 完成 LINE 授權回呼，確認右上角顯示 LINE 暱稱／頭像且 6 張電影海報右下角出現愛心收藏置頂按鈕。
-2. 若需開放其他使用者用自己的 LINE 帳號登入，再到 LINE Developers Console（`https://developers.line.biz/console/channel/2012972889`）將頻道狀態從 `Developing` 切換為 `Published`。
-3. **安全提醒**：先前對話與上傳檔案中含有 Firebase 服務帳戶私鑰內容，測試完成後建議於 Firebase Console 輪替一組新的私密金鑰並移除舊金鑰。
+### 後續可選維護事項
+1. 若需開放其他使用者用自己的 LINE 帳號登入，再到 LINE Developers Console（`https://developers.line.biz/console/channel/2012972889`）將頻道狀態從 `Developing` 切換為 `Published`。
+2. **安全提醒**：先前對話與上傳檔案中含有 Firebase 服務帳戶私鑰內容，測試完成後建議於 Firebase Console 輪替一組新的私密金鑰並移除舊金鑰。
 
 ---
 
