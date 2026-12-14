@@ -7,7 +7,7 @@
       name: "威秀影城",
       shortName: "威秀",
       color: "#ef4444",
-      bookingHome: "https://www.vscinemas.com.tw/vsweb/theater/index.aspx",
+      bookingHome: "https://www.vscinemas.com.tw/ShowTimes/",
       cardHint: "指定信用卡平日 6 折起 / iShow 會員儲值優惠"
     },
     showtimes: {
@@ -67,7 +67,7 @@
       baseAdultPrice: 360,
       earlyDiscount: 60,
       studentDiscount: 30,
-      bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/detail.aspx?id=1"
+      bookingUrl: "https://www.vscinemas.com.tw/theater/detail.aspx?id=1"
     },
     {
       id: "vs-qsquare",
@@ -82,7 +82,7 @@
       baseAdultPrice: 350,
       earlyDiscount: 60,
       studentDiscount: 30,
-      bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/detail.aspx?id=12"
+      bookingUrl: "https://www.vscinemas.com.tw/theater/detail.aspx?id=2"
     },
     {
       id: "vs-banqiao",
@@ -97,7 +97,7 @@
       baseAdultPrice: 340,
       earlyDiscount: 60,
       studentDiscount: 30,
-      bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/detail.aspx?id=16"
+      bookingUrl: "https://www.vscinemas.com.tw/theater/detail.aspx?id=4"
     },
     {
       id: "vs-linkou",
@@ -112,7 +112,7 @@
       baseAdultPrice: 330,
       earlyDiscount: 55,
       studentDiscount: 30,
-      bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/detail.aspx?id=20"
+      bookingUrl: "https://www.vscinemas.com.tw/theater/detail.aspx?id=5"
     },
     {
       id: "vs-zhonghe",
@@ -127,7 +127,7 @@
       baseAdultPrice: 330,
       earlyDiscount: 55,
       studentDiscount: 30,
-      bookingUrl: "https://www.vscinemas.com.tw/vsweb/theater/index.aspx"
+      bookingUrl: "https://www.vscinemas.com.tw/theater/detail.aspx?id=25"
     },
     {
       id: "st-dome",
