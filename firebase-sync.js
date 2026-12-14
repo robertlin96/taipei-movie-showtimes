@@ -12,6 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import {
   getFirestore,
+  collection,
   doc,
   getDoc,
   setDoc,
@@ -451,12 +452,64 @@ function init(callbacks = {}) {
   });
 }
 
+async function submitErrorReport(payload = {}) {
+  if (!db || !firebaseReady) {
+    throw new Error("Firestore 尚未就緒，請稍後再試。");
+  }
+  const reportRef = doc(collection(db, "error_reports"));
+  const parsedPrice =
+    payload.actualPrice !== undefined && payload.actualPrice !== null && payload.actualPrice !== ""
+      ? Number(payload.actualPrice)
+      : null;
+
+  const record = {
+    reportId: reportRef.id,
+    uid: currentUser ? currentUser.uid : null,
+    showtimeId: String(payload.showtimeId || ""),
+    theaterName: String(payload.theaterName || ""),
+    movieTitle: String(payload.movieTitle || ""),
+    issueType: ["price_mismatch", "sold_out", "canceled"].includes(payload.issueType)
+      ? payload.issueType
+      : "price_mismatch",
+    actualPrice: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : null,
+    comment: String(payload.comment || "").slice(0, 500),
+    createdAt: serverTimestamp()
+  };
+
+  await setDoc(reportRef, record);
+  return { reportId: reportRef.id };
+}
+
+async function submitFeedbackSurvey(payload = {}) {
+  if (!db || !firebaseReady) {
+    throw new Error("Firestore 尚未就緒，請稍後再試。");
+  }
+  const surveyRef = doc(collection(db, "feedback_surveys"));
+  const numRating = Math.min(5, Math.max(1, Number(payload.rating) || 5));
+
+  const record = {
+    surveyId: surveyRef.id,
+    uid: currentUser ? currentUser.uid : null,
+    rating: numRating,
+    helpfulFeatures: Array.isArray(payload.helpfulFeatures)
+      ? payload.helpfulFeatures.map((x) => String(x)).slice(0, 10)
+      : [],
+    suggestion: String(payload.suggestion || "").slice(0, 500),
+    createdAt: serverTimestamp()
+  };
+
+  await setDoc(surveyRef, record);
+  return { surveyId: surveyRef.id };
+}
+
 window.CineRadarCloud = {
   init,
   signInWithGoogle,
   signInWithLine,
   signOutGoogle,
   syncProfile,
+  submitErrorReport,
+  submitFeedbackSurvey,
   getLineConfig: () => ({ ...lineConfig }),
   isReady: () => firebaseReady,
   getCurrentUser: () => currentUser

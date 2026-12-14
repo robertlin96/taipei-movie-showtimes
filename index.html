@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211d" />
+  <link rel="stylesheet" href="styles.css?v=20261214a" />
 </head>
 <body>
   <div class="app-shell">
@@ -247,11 +247,103 @@
     </div>
   </div>
 
+  <!-- Post-Booking Feedback & Survey Floating Assistant Card -->
+  <aside
+    class="post-booking-card hidden"
+    id="post-booking-card"
+    role="dialog"
+    aria-label="訂票體驗與資訊確認小幫手"
+  >
+    <div class="post-booking-head">
+      <div class="post-booking-title-wrap">
+        <span class="post-booking-badge">🎟️ 訂票後回饋小幫手</span>
+        <h3 class="post-booking-title" id="post-booking-context">祝您購票順利！有任何場次問題或建議嗎？</h3>
+      </div>
+      <button type="button" class="post-booking-close" id="btn-close-post-booking" aria-label="關閉回饋卡片">✕</button>
+    </div>
+
+    <div class="post-booking-tabs" role="tablist" aria-label="切換回饋項目">
+      <button type="button" class="pb-tab is-active" id="pb-tab-survey" data-pb-tab="survey" role="tab" aria-selected="true">
+        ⭐ 方便度評分 (1–5星)
+      </button>
+      <button type="button" class="pb-tab" id="pb-tab-report" data-pb-tab="report" role="tab" aria-selected="false">
+        ⚠️ 回報票價 / 場次誤差
+      </button>
+    </div>
+
+    <!-- Tab 1: Feedback Survey -->
+    <form class="pb-panel" id="pb-form-survey">
+      <div class="pb-field">
+        <label class="pb-label">本次找場次與比價體驗還滿意嗎？</label>
+        <div class="star-rating-row" id="pb-star-row" role="radiogroup" aria-label="網站使用方便度星等">
+          <button type="button" class="star-btn is-active" data-star="1" aria-label="1 星">★</button>
+          <button type="button" class="star-btn is-active" data-star="2" aria-label="2 星">★</button>
+          <button type="button" class="star-btn is-active" data-star="3" aria-label="3 星">★</button>
+          <button type="button" class="star-btn is-active" data-star="4" aria-label="4 星">★</button>
+          <button type="button" class="star-btn is-active" data-star="5" aria-label="5 星">★</button>
+          <span class="star-caption" id="pb-star-caption">5 / 5 分（非常順手）</span>
+        </div>
+      </div>
+
+      <div class="pb-field">
+        <label class="pb-label">覺得最有幫助的功能（可複選）</label>
+        <div class="pb-chips-wrap" id="pb-feature-chips">
+          <button type="button" class="pb-chip is-selected" data-feature="跨影城比價">跨影城比價</button>
+          <button type="button" class="pb-chip" data-feature="預估散場時間">預估散場時間</button>
+          <button type="button" class="pb-chip" data-feature="票價試算明細">票價試算明細</button>
+          <button type="button" class="pb-chip" data-feature="最愛電影置頂">最愛電影置頂</button>
+          <button type="button" class="pb-chip" data-feature="Google / LINE 登入">Google / LINE 登入</button>
+        </div>
+      </div>
+
+      <div class="pb-field">
+        <label class="pb-label" for="pb-suggestion">改善建議（選填）</label>
+        <textarea id="pb-suggestion" class="pb-input pb-textarea" rows="2" placeholder="例如：找場次很快、希望新增某間獨立影城…"></textarea>
+      </div>
+
+      <div class="pb-footer">
+        <span class="pb-uid-hint" id="pb-survey-uid-hint">匿名送出（登入帳戶亦可記錄）</span>
+        <button type="submit" class="pb-submit-btn" id="btn-submit-survey">送出方便度評分</button>
+      </div>
+    </form>
+
+    <!-- Tab 2: Price / Showtime Error Report -->
+    <form class="pb-panel hidden" id="pb-form-report">
+      <div class="pb-meta-preview" id="pb-report-target"></div>
+
+      <div class="pb-field">
+        <label class="pb-label">發現什麼誤差或異常？</label>
+        <div class="pb-chips-wrap" id="pb-issue-type-row">
+          <button type="button" class="pb-chip is-selected" data-issue-type="price_mismatch">票價誤差</button>
+          <button type="button" class="pb-chip" data-issue-type="sold_out">已滿場</button>
+          <button type="button" class="pb-chip" data-issue-type="canceled">場次取消 / 異動</button>
+        </div>
+      </div>
+
+      <div class="pb-field-row">
+        <div class="pb-field">
+          <label class="pb-label" for="pb-actual-price">官網實際票價（NT$，選填）</label>
+          <input type="number" min="0" max="3000" id="pb-actual-price" class="pb-input" placeholder="例如：350" />
+        </div>
+      </div>
+
+      <div class="pb-field">
+        <label class="pb-label" for="pb-report-comment">補充說明（選填）</label>
+        <textarea id="pb-report-comment" class="pb-input pb-textarea" rows="2" placeholder="例如：官網全票顯示 $350、或該場次已售完…"></textarea>
+      </div>
+
+      <div class="pb-footer">
+        <span class="pb-uid-hint" id="pb-report-uid-hint">將寫入 Firestore 誤差紀錄</span>
+        <button type="submit" class="pb-submit-btn is-warn" id="btn-submit-report">送出誤差回報</button>
+      </div>
+    </form>
+  </aside>
+
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js?v=20261211c"></script>
-  <script src="app.js?v=20261211d"></script>
-  <script type="module" src="firebase-sync.js?v=20261211a"></script>
+  <script src="app.js?v=20261214a"></script>
+  <script type="module" src="firebase-sync.js?v=20261214a"></script>
 </body>
 </html>

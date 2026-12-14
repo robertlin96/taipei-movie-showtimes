@@ -477,6 +477,25 @@
     modal: document.getElementById("showtime-modal"),
     modalBody: document.getElementById("modal-body"),
     modalCloseBtn: document.getElementById("modal-close-btn"),
+    postBookingCard: document.getElementById("post-booking-card"),
+    postBookingContext: document.getElementById("post-booking-context"),
+    btnClosePostBooking: document.getElementById("btn-close-post-booking"),
+    pbTabSurvey: document.getElementById("pb-tab-survey"),
+    pbTabReport: document.getElementById("pb-tab-report"),
+    pbFormSurvey: document.getElementById("pb-form-survey"),
+    pbFormReport: document.getElementById("pb-form-report"),
+    pbStarRow: document.getElementById("pb-star-row"),
+    pbStarCaption: document.getElementById("pb-star-caption"),
+    pbFeatureChips: document.getElementById("pb-feature-chips"),
+    pbSuggestion: document.getElementById("pb-suggestion"),
+    pbSurveyUidHint: document.getElementById("pb-survey-uid-hint"),
+    btnSubmitSurvey: document.getElementById("btn-submit-survey"),
+    pbReportTarget: document.getElementById("pb-report-target"),
+    pbIssueTypeRow: document.getElementById("pb-issue-type-row"),
+    pbActualPrice: document.getElementById("pb-actual-price"),
+    pbReportComment: document.getElementById("pb-report-comment"),
+    pbReportUidHint: document.getElementById("pb-report-uid-hint"),
+    btnSubmitReport: document.getElementById("btn-submit-report"),
     toast: document.getElementById("toast")
   };
 
@@ -1087,7 +1106,15 @@
                 <button type="button" class="btn-fav ${isFav ? "is-fav" : ""}" data-fav-theater="${theater.id}">
                   ${isFav ? "★ 已收藏" : "☆ 收藏"}
                 </button>
-                <a class="btn-official-link" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
+                <a
+                  class="btn-official-link"
+                  href="${theater.bookingUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-booking-cta="card"
+                  data-booking-theater="${escapeHtml(theater.name)}"
+                  data-booking-movie="${escapeHtml(movie.title)}"
+                >
                   官網查座位 ↗
                 </a>
               </div>
@@ -1262,7 +1289,14 @@
           <button type="button" class="btn-fav ${isFav ? "is-fav" : ""}" data-fav-theater="${theater.id}">
             ${isFav ? "★ 已收藏" : "☆ 收藏"}
           </button>
-          <a class="btn-official-link" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
+          <a
+            class="btn-official-link"
+            href="${theater.bookingUrl}"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-booking-cta="theater"
+            data-booking-theater="${escapeHtml(theater.name)}"
+          >
             前往官網訂票頁 ↗
           </a>
         </div>
@@ -1393,7 +1427,17 @@
       </div>
 
       <div class="modal-actions">
-        <a class="btn-primary-cta" href="${theater.bookingUrl}" target="_blank" rel="noopener noreferrer">
+        <a
+          class="btn-primary-cta"
+          href="${theater.bookingUrl}"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-booking-cta="modal"
+          data-booking-theater="${escapeHtml(theater.name)}"
+          data-booking-movie="${escapeHtml(movie.title)}"
+          data-booking-showtime-id="${escapeHtml(s.id)}"
+          data-booking-time="${escapeHtml(s.startTime)}"
+        >
           前往 ${escapeHtml(brand.name)} 官網查看座位與購票 ↗
         </a>
         <button type="button" class="btn-secondary-action" id="btn-save-showtime">
@@ -1432,7 +1476,17 @@
                     </div>
                   </div>
                   <div class="saved-item-actions">
-                    <a class="btn-official-link" href="${escapeHtml(item.bookingUrl)}" target="_blank" rel="noopener noreferrer">
+                    <a
+                      class="btn-official-link"
+                      href="${escapeHtml(item.bookingUrl)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-booking-cta="saved"
+                      data-booking-theater="${escapeHtml(item.theaterName)}"
+                      data-booking-movie="${escapeHtml(item.movieTitle)}"
+                      data-booking-showtime-id="${escapeHtml(item.key)}"
+                      data-booking-time="${escapeHtml(item.startTime)}"
+                    >
                       官網購票 ↗
                     </a>
                     <button type="button" class="btn-reset-filters" data-remove-saved="${escapeHtml(item.key)}">
@@ -1861,7 +1915,215 @@
     renderAll();
   });
 
+  const pbState = {
+    activeTab: "survey",
+    rating: 5,
+    helpfulFeatures: new Set(["跨影城比價"]),
+    issueType: "price_mismatch",
+    theaterName: "",
+    movieTitle: "",
+    showtimeId: "",
+    startTime: ""
+  };
+
+  const STAR_LABELS = {
+    1: "1 / 5 分（有待加強）",
+    2: "2 / 5 分（尚可接受）",
+    3: "3 / 5 分（普通實用）",
+    4: "4 / 5 分（好用推薦）",
+    5: "5 / 5 分（非常順手）"
+  };
+
+  function updatePostBookingStars() {
+    if (!els.pbStarRow) return;
+    els.pbStarRow.querySelectorAll("[data-star]").forEach((btn) => {
+      const val = Number(btn.getAttribute("data-star"));
+      btn.classList.toggle("is-active", val <= pbState.rating);
+    });
+    if (els.pbStarCaption) {
+      els.pbStarCaption.textContent = STAR_LABELS[pbState.rating] || `${pbState.rating} / 5 分`;
+    }
+  }
+
+  function switchPostBookingTab(tabName) {
+    pbState.activeTab = tabName === "report" ? "report" : "survey";
+    const isSurvey = pbState.activeTab === "survey";
+    if (els.pbTabSurvey) {
+      els.pbTabSurvey.classList.toggle("is-active", isSurvey);
+      els.pbTabSurvey.setAttribute("aria-selected", String(isSurvey));
+    }
+    if (els.pbTabReport) {
+      els.pbTabReport.classList.toggle("is-active", !isSurvey);
+      els.pbTabReport.setAttribute("aria-selected", String(!isSurvey));
+    }
+    if (els.pbFormSurvey) els.pbFormSurvey.classList.toggle("hidden", !isSurvey);
+    if (els.pbFormReport) els.pbFormReport.classList.toggle("hidden", isSurvey);
+  }
+
+  function openPostBookingCard({ ctaType = "", theaterName = "", movieTitle = "", showtimeId = "", startTime = "" } = {}) {
+    if (!els.postBookingCard) return;
+    pbState.theaterName = theaterName || "未指定影城";
+    pbState.movieTitle = movieTitle || "多片時刻表瀏覽";
+    pbState.showtimeId = showtimeId || "";
+    pbState.startTime = startTime || "";
+
+    if (ctaType === "modal" || ctaType === "saved") {
+      closeShowtimeModal();
+    }
+
+    const summaryText = [pbState.theaterName, movieTitle ? `《${movieTitle}》` : "", startTime]
+      .filter(Boolean)
+      .join(" · ");
+    if (els.postBookingContext) {
+      els.postBookingContext.textContent = summaryText
+        ? `已開啟官網訂票頁（${summaryText}），歡迎回報體驗或票價誤差`
+        : "已開啟官網訂票頁，歡迎回報體驗或票價誤差";
+    }
+    if (els.pbReportTarget) {
+      els.pbReportTarget.innerHTML = `回報對象：<strong>${escapeHtml(pbState.theaterName)}</strong>${movieTitle ? ` ｜ ${escapeHtml(movieTitle)}` : ""}${startTime ? ` ｜ ${escapeHtml(startTime)} 場次` : ""}`;
+    }
+
+    const uidText = state.currentUser
+      ? `將以已登入帳號（${state.currentUser.displayName || "會員"}）寫入 Firestore`
+      : "目前為訪客身分，將以匿名方式寫入 Firestore";
+    if (els.pbSurveyUidHint) els.pbSurveyUidHint.textContent = uidText;
+    if (els.pbReportUidHint) els.pbReportUidHint.textContent = uidText;
+
+    if (els.btnSubmitSurvey) {
+      els.btnSubmitSurvey.disabled = false;
+      els.btnSubmitSurvey.textContent = "送出方便度評分";
+    }
+    if (els.btnSubmitReport) {
+      els.btnSubmitReport.disabled = false;
+      els.btnSubmitReport.textContent = "送出誤差回報";
+    }
+
+    switchPostBookingTab("survey");
+    updatePostBookingStars();
+    els.postBookingCard.classList.remove("hidden");
+  }
+
+  function closePostBookingCard() {
+    if (els.postBookingCard) {
+      els.postBookingCard.classList.add("hidden");
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const bookingLink = e.target.closest("[data-booking-cta]");
+    if (bookingLink) {
+      openPostBookingCard({
+        ctaType: bookingLink.getAttribute("data-booking-cta") || "",
+        theaterName: bookingLink.getAttribute("data-booking-theater") || "",
+        movieTitle: bookingLink.getAttribute("data-booking-movie") || "",
+        showtimeId: bookingLink.getAttribute("data-booking-showtime-id") || "",
+        startTime: bookingLink.getAttribute("data-booking-time") || ""
+      });
+      return;
+    }
+
+    const pbTabBtn = e.target.closest("[data-pb-tab]");
+    if (pbTabBtn) {
+      switchPostBookingTab(pbTabBtn.getAttribute("data-pb-tab"));
+      return;
+    }
+
+    const starBtn = e.target.closest("[data-star]");
+    if (starBtn && els.pbStarRow && els.pbStarRow.contains(starBtn)) {
+      pbState.rating = Number(starBtn.getAttribute("data-star")) || 5;
+      updatePostBookingStars();
+      return;
+    }
+
+    const featureChip = e.target.closest("[data-feature]");
+    if (featureChip && els.pbFeatureChips && els.pbFeatureChips.contains(featureChip)) {
+      const feat = featureChip.getAttribute("data-feature");
+      if (pbState.helpfulFeatures.has(feat)) {
+        pbState.helpfulFeatures.delete(feat);
+        featureChip.classList.remove("is-selected");
+      } else {
+        pbState.helpfulFeatures.add(feat);
+        featureChip.classList.add("is-selected");
+      }
+      return;
+    }
+
+    const issueBtn = e.target.closest("[data-issue-type]");
+    if (issueBtn && els.pbIssueTypeRow && els.pbIssueTypeRow.contains(issueBtn)) {
+      pbState.issueType = issueBtn.getAttribute("data-issue-type") || "price_mismatch";
+      els.pbIssueTypeRow.querySelectorAll("[data-issue-type]").forEach((b) => {
+        b.classList.toggle("is-selected", b === issueBtn);
+      });
+    }
+  });
+
+  if (els.btnClosePostBooking) {
+    els.btnClosePostBooking.addEventListener("click", closePostBookingCard);
+  }
+
+  if (els.pbFormSurvey) {
+    els.pbFormSurvey.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!window.CineRadarCloud || typeof window.CineRadarCloud.submitFeedbackSurvey !== "function") {
+        showToast("雲端回饋模組載入中，請稍後再試。");
+        return;
+      }
+      els.btnSubmitSurvey.disabled = true;
+      els.btnSubmitSurvey.textContent = "送出中…";
+      try {
+        await window.CineRadarCloud.submitFeedbackSurvey({
+          rating: pbState.rating,
+          helpfulFeatures: Array.from(pbState.helpfulFeatures),
+          suggestion: els.pbSuggestion ? els.pbSuggestion.value.trim() : ""
+        });
+        els.btnSubmitSurvey.textContent = "已儲存至 Firestore ✓";
+        if (els.pbSuggestion) els.pbSuggestion.value = "";
+        showToast(`感謝您的 ${pbState.rating} 星好評與回饋！已寫入 Firestore。`);
+      } catch (err) {
+        console.error("submitFeedbackSurvey failed:", err);
+        els.btnSubmitSurvey.disabled = false;
+        els.btnSubmitSurvey.textContent = "送出方便度評分";
+        showToast(`回饋送出失敗：${err?.message || "請檢查 Firestore 權限"}`);
+      }
+    });
+  }
+
+  if (els.pbFormReport) {
+    els.pbFormReport.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!window.CineRadarCloud || typeof window.CineRadarCloud.submitErrorReport !== "function") {
+        showToast("雲端回報模組載入中，請稍後再試。");
+        return;
+      }
+      els.btnSubmitReport.disabled = true;
+      els.btnSubmitReport.textContent = "送出中…";
+      try {
+        await window.CineRadarCloud.submitErrorReport({
+          showtimeId: pbState.showtimeId,
+          theaterName: pbState.theaterName,
+          movieTitle: pbState.movieTitle,
+          issueType: pbState.issueType,
+          actualPrice: els.pbActualPrice ? els.pbActualPrice.value : null,
+          comment: els.pbReportComment ? els.pbReportComment.value.trim() : ""
+        });
+        els.btnSubmitReport.textContent = "已回報至 Firestore ✓";
+        if (els.pbActualPrice) els.pbActualPrice.value = "";
+        if (els.pbReportComment) els.pbReportComment.value = "";
+        showToast("感謝回報票價／場次資訊！已寫入 Firestore 供後續核對。");
+      } catch (err) {
+        console.error("submitErrorReport failed:", err);
+        els.btnSubmitReport.disabled = false;
+        els.btnSubmitReport.textContent = "送出誤差回報";
+        showToast(`誤差回報失敗：${err?.message || "請檢查 Firestore 權限"}`);
+      }
+    });
+  }
+
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && els.postBookingCard && !els.postBookingCard.classList.contains("hidden")) {
+      closePostBookingCard();
+      return;
+    }
     if (e.key === "Escape" && !els.modal.classList.contains("hidden")) {
       closeShowtimeModal();
       return;
