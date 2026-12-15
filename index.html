@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261214a" />
+  <link rel="stylesheet" href="styles.css?v=20261215b" />
 </head>
 <body>
   <div class="app-shell">
@@ -61,6 +61,12 @@
             <span aria-hidden="true">🎟️</span>
             <span>我的場次</span>
             <span class="fav-count-badge" id="saved-count-badge">0</span>
+          </button>
+
+          <button type="button" class="fav-filter-btn" id="btn-compare-tray" title="勾選 2～3 個場次進行並排比較">
+            <span aria-hidden="true">⚖️</span>
+            <span>比較盤</span>
+            <span class="fav-count-badge" id="compare-count-badge">0</span>
           </button>
 
           <div class="sync-account" id="sync-account" aria-live="polite">
@@ -343,7 +349,7 @@
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js?v=20261215a"></script>
-  <script src="app.js?v=20261214a"></script>
+  <script src="app.js?v=20261215b"></script>
   <script type="module" src="firebase-sync.js?v=20261214a"></script>
 </body>
 </html>

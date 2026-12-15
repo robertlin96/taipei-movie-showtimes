@@ -56,6 +56,7 @@
     theaterViewBrand: "all",
     favorites: loadFavorites(),
     savedShowtimes: loadSavedShowtimes(),
+    compareList: [],
     likedMovies: [],
     hasAutoFocusedLiked: false,
     hasManualMoviePick: false,
@@ -448,6 +449,8 @@
     favCountBadge: document.getElementById("fav-count-badge"),
     btnSavedShowtimes: document.getElementById("btn-saved-showtimes"),
     savedCountBadge: document.getElementById("saved-count-badge"),
+    btnCompareTray: document.getElementById("btn-compare-tray"),
+    compareCountBadge: document.getElementById("compare-count-badge"),
     accountStatus: document.getElementById("account-status"),
     btnGoogleSignin: document.getElementById("btn-google-signin"),
     btnLineSignin: document.getElementById("btn-line-signin"),
@@ -577,6 +580,12 @@
     els.btnToggleFavOnly.classList.toggle("is-active", state.favOnly);
     els.btnToggleFavOnly.setAttribute("aria-pressed", String(state.favOnly));
     els.savedCountBadge.textContent = String(state.savedShowtimes.length);
+    if (els.compareCountBadge) {
+      els.compareCountBadge.textContent = String(state.compareList.length);
+    }
+    if (els.btnCompareTray) {
+      els.btnCompareTray.classList.toggle("is-active", state.compareList.length >= 2);
+    }
     updateAccountUI();
 
     els.btnClearSearch.classList.toggle("hidden", !state.searchQuery);
@@ -890,11 +899,26 @@
       ? `<img class="selected-movie-poster" src="${escapeHtml(movie.posterImage)}" alt="${escapeHtml(movie.title)} 電影海報" referrerpolicy="no-referrer" />`
       : `<div class="selected-movie-poster" style="background:${movie.posterTheme};"></div>`;
 
+    const activeMovies = getActiveMoviesForOffset(state.dateOffset);
+    const orderedQuickList = getOrderedMovies(activeMovies);
+    const quickOptionsHtml = orderedQuickList
+      .map((m) => {
+        const isFavMovie = state.currentUser && state.likedMovies.includes(m.id);
+        return `<option value="${escapeHtml(m.id)}" ${m.id === movie.id ? "selected" : ""}>${isFavMovie ? "♥ " : ""}${escapeHtml(m.title)}（${escapeHtml(m.posterTag || `${m.runtime}分`)}）</option>`;
+      })
+      .join("");
+
     els.selectedMoviePanel.innerHTML = `
       <div class="selected-movie-top">
         <div class="selected-movie-hero-left">
           ${heroPosterHtml}
           <div class="selected-movie-info">
+            <div class="quick-movie-bar">
+              <label class="quick-movie-label" for="quick-switch-movie">🎬 更換電影：</label>
+              <select id="quick-switch-movie" class="quick-movie-select" aria-label="快速切換電影">
+                ${quickOptionsHtml}
+              </select>
+            </div>
             <div class="selected-movie-kicker">
               <span>正在比對 ${escapeHtml(activeDateInfo.full)} 真實場次</span>
               <span>•</span>
@@ -1055,22 +1079,34 @@
                   tagHtml = `<span class="st-tag early">早場價</span>`;
                 }
 
+                const inCompare = state.compareList.some((c) => c.id === s.id);
                 return `
-                  <button
-                    type="button"
-                    class="showtime-pill ${past ? "is-past" : ""} ${isNext ? "is-next" : ""}"
-                    data-showtime-id="${s.id}"
-                    title="點擊查看票價試算與官方選位連結"
-                  >
-                    <div class="st-top">
-                      <span class="st-time">${s.startTime}</span>
-                      <span class="st-price">$${s.pricing.displayMinPrice}</span>
-                    </div>
-                    <div class="st-sub">
-                      <span>${escapeHtml(s.hallLabel)}</span>
-                      ${tagHtml}
-                    </div>
-                  </button>
+                  <div class="showtime-slot-item ${inCompare ? "in-compare" : ""}">
+                    <button
+                      type="button"
+                      class="showtime-pill ${past ? "is-past" : ""} ${isNext ? "is-next" : ""}"
+                      data-showtime-id="${s.id}"
+                      title="點擊查看票價試算與官方選位連結"
+                    >
+                      <div class="st-top">
+                        <span class="st-time">${s.startTime}</span>
+                        <span class="st-price">$${s.pricing.displayMinPrice}</span>
+                      </div>
+                      <div class="st-sub">
+                        <span>${escapeHtml(s.hallLabel)}</span>
+                        ${tagHtml}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      class="compare-slot-btn ${inCompare ? "is-added" : ""}"
+                      data-compare-id="${s.id}"
+                      aria-pressed="${inCompare}"
+                      title="勾選至多 3 場加入並排比較盤"
+                    >
+                      ${inCompare ? "✓ 已加入比較" : "+ 比較"}
+                    </button>
+                  </div>
                 `;
               })
               .join("");
@@ -1226,17 +1262,28 @@
           const pills = items
             .map((s) => {
               const past = isShowtimePast(s);
+              const inCompare = state.compareList.some((c) => c.id === s.id);
               return `
-                <button type="button" class="showtime-pill ${past ? "is-past" : ""}" data-showtime-id="${s.id}">
-                  <div class="st-top">
-                    <span class="st-time">${s.startTime}</span>
-                    <span class="st-price">$${s.pricing.displayMinPrice}</span>
-                  </div>
-                  <div class="st-sub">
-                    <span>${escapeHtml(s.hallLabel)}</span>
-                    <span>~${s.endTime}</span>
-                  </div>
-                </button>
+                <div class="showtime-slot-item ${inCompare ? "in-compare" : ""}">
+                  <button type="button" class="showtime-pill ${past ? "is-past" : ""}" data-showtime-id="${s.id}">
+                    <div class="st-top">
+                      <span class="st-time">${s.startTime}</span>
+                      <span class="st-price">$${s.pricing.displayMinPrice}</span>
+                    </div>
+                    <div class="st-sub">
+                      <span>${escapeHtml(s.hallLabel)}</span>
+                      <span>~${s.endTime}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    class="compare-slot-btn ${inCompare ? "is-added" : ""}"
+                    data-compare-id="${s.id}"
+                    aria-pressed="${inCompare}"
+                  >
+                    ${inCompare ? "✓ 已加入比較" : "+ 比較"}
+                  </button>
+                </div>
               `;
             })
             .join("");
@@ -1305,9 +1352,170 @@
     `;
   }
 
+  function toggleCompareShowtime(showtimeId) {
+    const existingIdx = state.compareList.findIndex((c) => c.id === showtimeId);
+    if (existingIdx >= 0) {
+      state.compareList.splice(existingIdx, 1);
+      showToast(`已從比較盤移除（目前 ${state.compareList.length}/3 場）`);
+      renderAll();
+      if (state.modalShowtime && state.modalShowtime.id === showtimeId) {
+        renderModalBody();
+      }
+      return;
+    }
+
+    if (state.compareList.length >= 3) {
+      showToast("比較盤最多可並排 3 個場次，請先點「比較盤」移除其中一場。");
+      return;
+    }
+
+    const s = getShowtimes(state.dateOffset).find((item) => item.id === showtimeId);
+    if (!s) return;
+    const movie = findMovieById(s.movieId) || { title: s.movieId, rating: "", runtime: 110 };
+    const theater = THEATERS.find((t) => t.id === s.theaterId);
+    const dateInfo = getDateInfo(s.dateOffset);
+    state.compareList.push({
+      id: s.id,
+      dateOffset: s.dateOffset,
+      isoDate: dateInfo.isoDate,
+      dateFull: dateInfo.full,
+      movieId: s.movieId,
+      movieTitle: movie.title,
+      rating: movie.rating || "",
+      runtime: movie.runtime || 110,
+      theaterId: s.theaterId,
+      theaterName: theater ? theater.name : s.theaterId,
+      brandName: theater ? BRANDS[theater.brand].name : "",
+      zone: theater ? `${theater.district} · ${theater.zone}` : "",
+      mrt: theater ? theater.mrt : "",
+      format: s.format,
+      hallLabel: s.hallLabel,
+      startMinutes: s.startMinutes,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      pricing: { ...s.pricing },
+      bookingUrl: theater ? theater.bookingUrl : s.bookingUrl
+    });
+
+    showToast(
+      state.compareList.length >= 2
+        ? `已加入比較盤（${state.compareList.length}/3），點右上角「比較盤」即可並排比對！`
+        : "已加入第 1 個場次，再選 1～2 場就能並排比價！"
+    );
+    renderAll();
+    if (state.modalShowtime && state.modalShowtime.id === showtimeId) {
+      renderModalBody();
+    }
+  }
+
+  function buildCompareSummaryText() {
+    if (state.compareList.length === 0) return "";
+    const lines = ["🎬 幕光時刻 CineRadar｜場次並排比較清單", ""];
+    state.compareList.forEach((c, idx) => {
+      const fmtLabel = (FORMAT_META[c.format] || FORMAT_META["2D"]).label;
+      lines.push(
+        `${idx + 1}. 《${c.movieTitle}》｜${c.theaterName}（${fmtLabel}）\n   時間：${c.dateFull} ${c.startTime} → ~${c.endTime} 散場\n   票價：參考最低 $${c.pricing.displayMinPrice} 起（一般全票 $${c.pricing.adultFull}）\n   交通：${c.mrt}`
+      );
+    });
+    return lines.join("\n");
+  }
+
+  function openCompareModal() {
+    state.modalShowtime = null;
+    const modalCardEl = els.modal ? els.modal.querySelector(".modal-card") : null;
+    if (modalCardEl) modalCardEl.classList.add("is-wide");
+
+    const count = state.compareList.length;
+    if (count === 0) {
+      els.modalBody.innerHTML = `
+        <div class="modal-movie-header">
+          <span class="fmt-badge fmt-titan">並排比較盤（0/3）</span>
+          <h2 class="modal-title" id="modal-title">尚未加入比較場次</h2>
+          <div class="modal-sub">在各影城場次時間下方點選「+ 比較」，最多可同時挑選 3 個場次並排比較票價、開演與散場時間、捷運路線。</div>
+        </div>
+        <div class="empty-state" style="padding: 26px;">
+          請先在場次卡片點選 <strong>「+ 比較」</strong> 加入 2～3 個想比較的場次！
+        </div>
+      `;
+      els.modal.classList.remove("hidden");
+      return;
+    }
+
+    const minPriceVal = Math.min(...state.compareList.map((c) => c.pricing.displayMinPrice));
+    const minStartVal = Math.min(...state.compareList.map((c) => c.startMinutes));
+
+    const colsHtml = state.compareList
+      .map((c) => {
+        const fmtMeta = FORMAT_META[c.format] || FORMAT_META["2D"];
+        const isCheapest = count >= 2 && c.pricing.displayMinPrice === minPriceVal;
+        const isSoonest = count >= 2 && c.startMinutes === minStartVal;
+        const latestTheater = THEATERS.find((t) => t.id === c.theaterId);
+        const liveBookingUrl = latestTheater ? latestTheater.bookingUrl : c.bookingUrl;
+
+        return `
+          <article class="compare-col-card ${isCheapest ? "is-best" : ""}">
+            <div class="compare-badges-row">
+              <span class="fmt-badge ${fmtMeta.badgeClass}">${escapeHtml(fmtMeta.label)}</span>
+              ${isCheapest ? '<span class="compare-highlight-pill">★ 本組最低價</span>' : ""}
+              ${isSoonest ? '<span class="compare-highlight-pill is-soonest">⏱ 最早開演</span>' : ""}
+            </div>
+            <div>
+              <h3 style="margin:0; font-size:15.5px; font-weight:800;">${escapeHtml(c.theaterName)}</h3>
+              <div style="font-size:12.5px; color:var(--accent-amber); font-weight:700; margin-top:2px;">${escapeHtml(c.movieTitle)}</div>
+            </div>
+            <div class="compare-kv-list">
+              <div class="compare-kv-row"><span>日期時間</span><strong>${escapeHtml(c.dateFull.split(" ")[0])} ${c.startTime}</strong></div>
+              <div class="compare-kv-row"><span>預估散場</span><strong>~${c.endTime}</strong></div>
+              <div class="compare-kv-row"><span>影廳 / 版本</span><strong>${escapeHtml(c.hallLabel)}</strong></div>
+              <div class="compare-kv-row"><span>最低參考價</span><strong style="color:var(--accent-amber);">NT$ ${c.pricing.displayMinPrice} 起</strong></div>
+              <div class="compare-kv-row"><span>一般全票</span><strong>NT$ ${c.pricing.adultFull}</strong></div>
+              <div class="compare-kv-row"><span>學生優待</span><strong>NT$ ${c.pricing.student}</strong></div>
+              <div class="compare-kv-row"><span>交通位置</span><strong>${escapeHtml(c.zone || c.mrt)}</strong></div>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-muted); line-height:1.4;">🚇 ${escapeHtml(c.mrt)}</div>
+            <div class="compare-col-actions">
+              <a
+                class="btn-official-link"
+                style="flex:1; justify-content:center;"
+                href="${escapeHtml(liveBookingUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-booking-cta="compare"
+                data-booking-theater="${escapeHtml(c.theaterName)}"
+                data-booking-movie="${escapeHtml(c.movieTitle)}"
+                data-booking-showtime-id="${escapeHtml(c.id)}"
+                data-booking-time="${escapeHtml(c.startTime)}"
+              >
+                官網查座位 ↗
+              </a>
+              <button type="button" class="btn-reset-filters" data-remove-compare="${escapeHtml(c.id)}">移除</button>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    els.modalBody.innerHTML = `
+      <div class="modal-movie-header">
+        <span class="fmt-badge fmt-titan">並排比較盤（${count} / 3 場）</span>
+        <h2 class="modal-title" id="modal-title">跨影城場次並排比較</h2>
+        <div class="modal-sub">${count < 2 ? "目前僅有 1 個場次，可再多勾選 1～2 個場次進行並排比價。" : "已自動標記本組「最低參考票價」與「最早開演」，可一鍵複製貼給 LINE 好友討論。"}</div>
+      </div>
+      <div class="compare-matrix-grid">${colsHtml}</div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button type="button" class="btn-primary-cta" id="btn-copy-compare">📋 一鍵複製比較摘要</button>
+        <button type="button" class="btn-secondary-action" id="btn-clear-compare">清空比較盤</button>
+      </div>
+    `;
+    els.modal.classList.remove("hidden");
+  }
+
   function openShowtimeModal(showtimeId) {
     const showtime = getShowtimes(state.dateOffset).find((s) => s.id === showtimeId);
     if (!showtime) return;
+
+    const modalCardEl = els.modal ? els.modal.querySelector(".modal-card") : null;
+    if (modalCardEl) modalCardEl.classList.remove("is-wide");
 
     state.modalShowtime = showtime;
     state.modalTicketType = showtime.pricing.earlyBird !== null ? "earlyBird" : "adultFull";
@@ -1318,6 +1526,8 @@
 
   function closeShowtimeModal() {
     els.modal.classList.add("hidden");
+    const modalCardEl = els.modal ? els.modal.querySelector(".modal-card") : null;
+    if (modalCardEl) modalCardEl.classList.remove("is-wide");
     state.modalShowtime = null;
   }
 
@@ -1443,6 +1653,9 @@
         <button type="button" class="btn-secondary-action" id="btn-save-showtime">
           ${isSaved ? "★ 已存至我的場次" : "☆ 收藏此場次"}
         </button>
+        <button type="button" class="btn-secondary-action" id="btn-toggle-modal-compare">
+          ${state.compareList.some((c) => c.id === s.id) ? "✓ 已在比較盤" : "+ 加入比較盤"}
+        </button>
         <button type="button" class="btn-secondary-action" id="btn-copy-showtime">
           複製場次資訊
         </button>
@@ -1452,6 +1665,8 @@
 
   function openSavedShowtimesModal() {
     state.modalShowtime = null;
+    const modalCardEl = els.modal ? els.modal.querySelector(".modal-card") : null;
+    if (modalCardEl) modalCardEl.classList.remove("is-wide");
     const syncHint = state.currentUser
       ? `已同步至 Google 帳戶（${escapeHtml(state.currentUser.displayName || state.currentUser.email || "")}）`
       : "目前儲存在本機瀏覽器；登入 Google 即可跨裝置雲端同步。";
@@ -1478,7 +1693,7 @@
                   <div class="saved-item-actions">
                     <a
                       class="btn-official-link"
-                      href="${escapeHtml(item.bookingUrl)}"
+                      href="${escapeHtml((THEATERS.find((t) => t.id === item.theaterId) || {}).bookingUrl || item.bookingUrl)}"
                       target="_blank"
                       rel="noopener noreferrer"
                       data-booking-cta="saved"
@@ -1644,6 +1859,13 @@
       return;
     }
 
+    const compareSlotBtn = e.target.closest("[data-compare-id]");
+    if (compareSlotBtn) {
+      e.stopPropagation();
+      toggleCompareShowtime(compareSlotBtn.getAttribute("data-compare-id"));
+      return;
+    }
+
     const showtimeTrigger = e.target.closest("[data-showtime-id]");
     if (showtimeTrigger) {
       openShowtimeModal(showtimeTrigger.getAttribute("data-showtime-id"));
@@ -1675,6 +1897,50 @@
 
     if (e.target.id === "btn-save-showtime" && state.modalShowtime) {
       toggleSavedShowtime(state.modalShowtime);
+      return;
+    }
+
+    if (e.target.id === "btn-toggle-modal-compare" && state.modalShowtime) {
+      toggleCompareShowtime(state.modalShowtime.id);
+      return;
+    }
+
+    const removeCompareBtn = e.target.closest("[data-remove-compare]");
+    if (removeCompareBtn) {
+      const id = removeCompareBtn.getAttribute("data-remove-compare");
+      state.compareList = state.compareList.filter((c) => c.id !== id);
+      renderTopBar();
+      if (state.view === "movie") {
+        const movie = getActiveMoviesForOffset(state.dateOffset).find((m) => m.id === state.selectedMovieId);
+        if (movie) renderTheaterComparisonList(movie, getFilteredMovieShowtimes(movie));
+      } else {
+        renderTheaterDirectoryView();
+      }
+      openCompareModal();
+      showToast("已從比較盤移除");
+      return;
+    }
+
+    if (e.target.id === "btn-clear-compare") {
+      state.compareList = [];
+      closeShowtimeModal();
+      renderAll();
+      showToast("已清空比較盤");
+      return;
+    }
+
+    if (e.target.id === "btn-copy-compare") {
+      const summary = buildCompareSummaryText();
+      if (summary) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(summary).then(
+            () => showToast("已複製並排比較摘要，快貼至 LINE 群組討論吧！"),
+            () => showToast("複製失敗，請手動選取內容")
+          );
+        } else {
+          showToast(summary);
+        }
+      }
       return;
     }
 
@@ -1717,6 +1983,20 @@
       closeShowtimeModal();
     }
   });
+
+  document.addEventListener("change", (e) => {
+    if (e.target && e.target.id === "quick-switch-movie") {
+      state.selectedMovieId = e.target.value;
+      state.hasManualMoviePick = true;
+      renderAll();
+    }
+  });
+
+  if (els.btnCompareTray) {
+    els.btnCompareTray.addEventListener("click", () => {
+      openCompareModal();
+    });
+  }
 
   els.btnPrevDay.addEventListener("click", () => {
     setDateOffset(state.dateOffset - 1);
@@ -1967,7 +2247,7 @@
     pbState.showtimeId = showtimeId || "";
     pbState.startTime = startTime || "";
 
-    if (ctaType === "modal" || ctaType === "saved") {
+    if (ctaType === "modal" || ctaType === "saved" || ctaType === "compare") {
       closeShowtimeModal();
     }
 
