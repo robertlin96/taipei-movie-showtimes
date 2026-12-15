@@ -11,6 +11,7 @@
     getTargetDate,
     getTimePeriod,
     calculatePricing,
+    generateShowtimesForDate,
     minutesToHHMM
   } = window.CineRadarData;
 
@@ -125,11 +126,8 @@
   function getActiveMoviesForOffset(offset = state.dateOffset) {
     const info = getDateInfo(offset);
     const entry = liveDayCache.get(info.isoDate);
-    if (entry && entry.status === "ready") {
+    if (entry && (entry.status === "ready" || entry.status === "projected")) {
       return entry.movies;
-    }
-    if (entry && entry.status === "unpublished") {
-      return [];
     }
     const todayEntry = liveDayCache.get(getDateInfo(0).isoDate);
     if (todayEntry && todayEntry.status === "ready") {
@@ -152,7 +150,7 @@
   function getAllActiveMovieIdsAcrossCache() {
     const ids = new Set();
     for (const entry of liveDayCache.values()) {
-      if (entry && entry.status === "ready" && Array.isArray(entry.movies)) {
+      if (entry && (entry.status === "ready" || entry.status === "projected") && Array.isArray(entry.movies)) {
         entry.movies.forEach((m) => ids.add(m.id));
       }
     }
@@ -304,18 +302,50 @@
     return { movies, showtimes: enriched };
   }
 
+  function buildProjectedDayData(dateOffset) {
+    const poolMap = new Map();
+    // Prioritize liked movies and real movies from published ready days (today + upcoming premieres)
+    state.likedMovies.forEach((id) => {
+      const mv = findMovieById(id);
+      if (mv && !poolMap.has(mv.id)) poolMap.set(mv.id, mv);
+    });
+    for (const entry of liveDayCache.values()) {
+      if (entry && entry.status === "ready" && Array.isArray(entry.movies)) {
+        entry.movies.forEach((mv) => {
+          if (!poolMap.has(mv.id)) poolMap.set(mv.id, mv);
+        });
+      }
+    }
+    const hasLivePool = poolMap.size > 0;
+    const seedMovies = hasLivePool
+      ? Array.from(poolMap.values()).slice(0, 18)
+      : MOVIES.slice();
+    seedMovies.forEach((m) => movieRegistry.set(m.id, m));
+
+    const showtimes = generateShowtimesForDate(dateOffset, seedMovies);
+    return {
+      status: "projected",
+      isProjectedFromLive: hasLivePool,
+      sourceName: hasLivePool ? "本週真實熱映片單 × 影城常態排片推估" : "雙北影城常態排片參考",
+      publishedDates: Array.from(publishedDatesSet).sort(),
+      fetchedAt: new Date().toISOString(),
+      movies: seedMovies,
+      showtimes
+    };
+  }
+
   async function ensureLiveShowtimesLoaded(dateOffset, forceRefresh = false) {
     const info = getDateInfo(dateOffset);
     const isoDate = info.isoDate;
     if (!forceRefresh) {
       const existing = liveDayCache.get(isoDate);
-      if (existing && (existing.status === "ready" || existing.status === "unpublished")) {
+      if (existing && (existing.status === "ready" || existing.status === "projected")) {
         return;
       }
     }
     if (liveInflight.has(isoDate)) return liveInflight.get(isoDate);
 
-    liveDayCache.set(isoDate, { status: "loading", movies: [], showtimes: [] });
+    liveDayCache.set(isoDate, { status: "loading", movies: [], showtimes: [], offset: dateOffset });
 
     const reqPromise = (async () => {
       try {
@@ -327,16 +357,25 @@
         (data.publishedDates || []).forEach((d) => publishedDatesSet.add(d));
         const { movies, showtimes } = enrichLivePayload(data, dateOffset);
         const isPublished = Boolean(data.isPublished && showtimes.length > 0 && movies.length > 0);
-        if (isPublished) publishedDatesSet.add(isoDate);
-        liveDayCache.set(isoDate, {
-          status: isPublished ? "ready" : "unpublished",
-          sourceName: data.sourceName || "開眼電影網即時時刻表",
-          publishedDates: data.publishedDates || [],
-          fetchedAt: data.fetchedAt || new Date().toISOString(),
-          theaterStats: data.theaterStats || { total: THEATERS.length, succeeded: THEATERS.length },
-          movies,
-          showtimes
-        });
+        if (isPublished) {
+          publishedDatesSet.add(isoDate);
+          liveDayCache.set(isoDate, {
+            status: "ready",
+            offset: dateOffset,
+            sourceName: data.sourceName || "開眼電影網即時時刻表",
+            publishedDates: data.publishedDates || [],
+            fetchedAt: data.fetchedAt || new Date().toISOString(),
+            theaterStats: data.theaterStats || { total: THEATERS.length, succeeded: THEATERS.length },
+            movies,
+            showtimes
+          });
+        } else {
+          // Theater hasn't published formal timetable yet (e.g. Week 2–4 or pre-Tuesday release) -> project smoothly using real live movies
+          liveDayCache.set(isoDate, {
+            offset: dateOffset,
+            ...buildProjectedDayData(dateOffset)
+          });
+        }
 
         if (dateOffset === 0) {
           hasLoadedTodayLive = true;
@@ -349,6 +388,18 @@
           }
         }
 
+        // Refresh any projected dates cached earlier before real movies arrived
+        if (isPublished) {
+          for (const [cachedIso, cachedVal] of liveDayCache.entries()) {
+            if (cachedVal && cachedVal.status === "projected" && typeof cachedVal.offset === "number") {
+              liveDayCache.set(cachedIso, {
+                offset: cachedVal.offset,
+                ...buildProjectedDayData(cachedVal.offset)
+              });
+            }
+          }
+        }
+
         if (hasLoadedAllPublishedDates() && state.currentUser && state.likedMovies.length > 0) {
           const pruned = pruneActiveLikedMovies(state.likedMovies);
           if (pruned.length !== state.likedMovies.length) {
@@ -357,12 +408,20 @@
           }
         }
       } catch (err) {
-        liveDayCache.set(isoDate, {
-          status: "error",
-          errorMessage: err?.message || "無法取得即時資料",
-          movies: [],
-          showtimes: []
-        });
+        if (dateOffset > 0) {
+          liveDayCache.set(isoDate, {
+            offset: dateOffset,
+            ...buildProjectedDayData(dateOffset)
+          });
+        } else {
+          liveDayCache.set(isoDate, {
+            status: "error",
+            offset: dateOffset,
+            errorMessage: err?.message || "無法取得即時資料",
+            movies: [],
+            showtimes: []
+          });
+        }
       } finally {
         liveInflight.delete(isoDate);
         renderAll();
@@ -380,7 +439,7 @@
       ensureLiveShowtimesLoaded(dateOffset);
       return [];
     }
-    return entry.status === "ready" ? entry.showtimes : [];
+    return entry.status === "ready" || entry.status === "projected" ? entry.showtimes : [];
   }
 
   function getCurrentAnchorMinutes() {
@@ -464,6 +523,7 @@
     btnToday: document.getElementById("btn-today"),
     datePickerInput: document.getElementById("date-picker-input"),
     clockReadout: document.getElementById("clock-readout"),
+    liveBadgePill: document.getElementById("live-badge-pill"),
     liveSourceStatus: document.getElementById("live-source-status"),
     tabByMovie: document.getElementById("tab-by-movie"),
     tabByTheater: document.getElementById("tab-by-theater"),
@@ -580,13 +640,19 @@
 
     const activeDateInfo = getDateInfo(state.dateOffset);
     const activeEntry = liveDayCache.get(activeDateInfo.isoDate);
+    if (els.liveBadgePill) {
+      const isProjected = activeEntry && activeEntry.status === "projected";
+      els.liveBadgePill.textContent = isProjected ? "預估排片參考" : "即時真實時刻表";
+      els.liveBadgePill.classList.toggle("live-pill", !isProjected);
+      els.liveBadgePill.classList.toggle("projected-pill", Boolean(isProjected));
+    }
     if (els.liveSourceStatus) {
       if (!activeEntry || activeEntry.status === "loading") {
         els.liveSourceStatus.textContent = `正在連線開眼電影網，載入 ${activeDateInfo.full} 雙北 ${THEATERS.length} 間影城真實場次…`;
       } else if (activeEntry.status === "ready") {
         els.liveSourceStatus.textContent = `資料來源：${activeEntry.sourceName}（${activeDateInfo.full} · 共 ${activeEntry.movies.length} 部熱映 / ${activeEntry.showtimes.length} 場真實場次；餘位請依官網即時查詢）`;
-      } else if (activeEntry.status === "unpublished") {
-        els.liveSourceStatus.textContent = `${activeDateInfo.full} 影城尚未公布正式時刻表（雙北影城通常提前 3–5 天公布場次）。`;
+      } else if (activeEntry.status === "projected") {
+        els.liveSourceStatus.textContent = `${activeDateInfo.full} 影城尚未正式公告排片（通常週二／三更新），以下依本週真實熱映片單為您預估 ${activeEntry.movies.length} 部 / ${activeEntry.showtimes.length} 場參考場次。`;
       } else {
         els.liveSourceStatus.textContent = `即時時刻表連線失敗（${activeEntry.errorMessage || "請稍後重試"}）。`;
       }
@@ -651,21 +717,20 @@
       .map((offset) => {
         const info = getDateInfo(offset);
         const entry = liveDayCache.get(info.isoDate);
-        const dayShowtimes = entry && entry.status === "ready" ? entry.showtimes : [];
+        const dayShowtimes =
+          entry && (entry.status === "ready" || entry.status === "projected") ? entry.showtimes : [];
         const movieCount = new Set(dayShowtimes.map((s) => s.movieId)).size;
         const active = state.dateOffset === offset ? "is-active" : "";
         const weekendClass = info.isWeekend ? "is-weekend" : "";
-        let metaText = "尚未查詢";
+        let metaText = "預估排片";
         if (entry && entry.status === "loading") {
           metaText = "載入中…";
         } else if (entry && entry.status === "ready") {
           metaText = `${movieCount} 部 · ${dayShowtimes.length} 場`;
+        } else if (entry && entry.status === "projected") {
+          metaText = `預估 ${dayShowtimes.length} 場`;
         } else if (publishedDatesSet.has(info.isoDate)) {
           metaText = "有真實場次";
-        } else if (entry && entry.status === "unpublished") {
-          metaText = "尚未排片";
-        } else if (publishedDatesSet.size > 0) {
-          metaText = "未公布";
         }
         return `
           <button type="button" class="date-tab ${active} ${weekendClass}" data-date-offset="${offset}" role="tab" aria-selected="${state.dateOffset === offset}">
@@ -707,20 +772,18 @@
       return;
     }
 
-    if (activeEntry.status === "unpublished") {
+    let projectedBannerHtml = "";
+    if (activeEntry.status === "projected") {
       const pubButtons = Array.from(publishedDatesSet)
         .sort()
-        .map((iso) => `<button type="button" class="filter-chip" data-jump-iso="${escapeHtml(iso)}">${escapeHtml(iso.slice(5).replace("-", "/"))}</button>`)
+        .map((iso) => `<button type="button" class="filter-chip" data-jump-iso="${escapeHtml(iso)}">${escapeHtml(iso.slice(5).replace("-", "/"))}（真實）</button>`)
         .join("");
-      els.movieCountPill.textContent = "尚未公布排片";
-      els.movieGrid.innerHTML = `
-        <div class="empty-state" style="grid-column: 1 / -1;">
-          <h3>${escapeHtml(activeDateInfo.full)} 影城尚未公布真實時刻表</h3>
-          <p>雙北連鎖影城通常只提前 3–5 天公布正式排片表，因此該日目前沒有真實場次資料。</p>
-          ${pubButtons ? `<div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;"><span style="font-size:12.5px; color:var(--text-muted);">點選目前已公布真實場次的日期：</span>${pubButtons}</div>` : ""}
+      projectedBannerHtml = `
+        <div class="projected-notice-banner">
+          <span>📅 <strong>${escapeHtml(activeDateInfo.full)} 影城尚未正式公告排片</strong>（雙北影城通常週二晚間至週三更新下週場次），以下先以本週真實熱映片單提供預估參考場次與票價試算：</span>
+          ${pubButtons ? `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">${pubButtons}</div>` : ""}
         </div>
       `;
-      return;
     }
 
     const activeMovies = getActiveMoviesForOffset(state.dateOffset);
@@ -846,7 +909,7 @@
            </div>`
         : "";
 
-    els.movieGrid.innerHTML = cardsHtml + expandHtml;
+    els.movieGrid.innerHTML = projectedBannerHtml + cardsHtml + expandHtml;
   }
 
   function getFilteredMovieShowtimes(movie) {

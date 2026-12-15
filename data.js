@@ -442,18 +442,21 @@
     };
   }
 
-  function generateShowtimesForDate(dateOffset) {
+  function generateShowtimesForDate(dateOffset, customMovies = null) {
     const showtimes = [];
     const targetDate = getTargetDate(dateOffset);
     const dayOfWeek = targetDate.getDay(); // 0=Sun .. 6=Sat
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
     const isFriOrWeekend = isWeekend || dayOfWeek === 5;
     const weekIndex = Math.floor(dateOffset / 7); // 0..3
+    const sourceMovies = Array.isArray(customMovies) && customMovies.length > 0 ? customMovies : MOVIES;
 
     THEATERS.forEach((theater) => {
-      MOVIES.forEach((movie) => {
+      sourceMovies.forEach((movie) => {
         // Determine matching formats supported by both theater and movie
-        const supportedFormats = movie.formats.filter((f) => theater.formats.includes(f));
+        const mvFormats = Array.isArray(movie.formats) && movie.formats.length > 0 ? movie.formats : ["2D"];
+        const mvRuntime = Number(movie.runtime) || 110;
+        const supportedFormats = mvFormats.filter((f) => theater.formats.includes(f));
         if (supportedFormats.length === 0) return;
 
         supportedFormats.forEach((format) => {
@@ -469,7 +472,7 @@
           if (format === "2D") {
             const firstSlot = (isWeekend ? 9 * 60 + 10 : 9 * 60 + 35) + (seed % 5) * 15;
             const lastCutoff = isFriOrWeekend ? 23 * 60 + 35 : 22 * 60 + 45;
-            const interval = Math.max(145, movie.runtime + 32);
+            const interval = Math.max(145, mvRuntime + 32);
             let cur = firstSlot;
             while (cur <= lastCutoff) {
               if (!(movie.id === "mv-ebenezer" && cur < 10 * 60 + 30)) {
@@ -491,13 +494,13 @@
           }
 
           slots.forEach((startMinutes, idx) => {
-            const endMinutes = startMinutes + movie.runtime;
+            const endMinutes = startMinutes + mvRuntime;
             const pricing = calculatePricing(theater, movie, format, startMinutes, isWeekend);
             const hallNum = ((seed + idx) % 9) + 1;
             const hallLabel =
               format === "2D"
-                ? `第 ${hallNum} 廳`
-                : `${FORMAT_META[format].label} 廳`;
+                ? `第 ${hallNum} 廳（預估）`
+                : `${FORMAT_META[format].label} 廳（預估）`;
 
             showtimes.push({
               id: `${dateOffset}-${theater.id}-${movie.id}-${format}-${startMinutes}`,
@@ -512,7 +515,8 @@
               endTime: minutesToHHMM(endMinutes),
               period: getTimePeriod(startMinutes),
               pricing,
-              bookingUrl: theater.bookingUrl
+              bookingUrl: theater.bookingUrl,
+              isProjected: true
             });
           });
         });

@@ -123,6 +123,27 @@ body::before {
   color: #052e16;
 }
 
+.demo-pill.projected-pill {
+  background: #fbbf24;
+  color: #1f0c12;
+}
+
+.projected-notice-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(251, 191, 36, 0.11);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  color: #fde68a;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .time-anchor-control {
   display: flex;
   align-items: center;
