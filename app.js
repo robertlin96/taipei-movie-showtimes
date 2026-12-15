@@ -138,14 +138,32 @@
     return [];
   }
 
+  function hasLoadedAllPublishedDates() {
+    if (!hasLoadedTodayLive || publishedDatesSet.size === 0) return false;
+    for (const iso of publishedDatesSet) {
+      const entry = liveDayCache.get(iso);
+      if (!entry || entry.status === "loading" || entry.status === "error") {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function getAllActiveMovieIdsAcrossCache() {
+    const ids = new Set();
+    for (const entry of liveDayCache.values()) {
+      if (entry && entry.status === "ready" && Array.isArray(entry.movies)) {
+        entry.movies.forEach((m) => ids.add(m.id));
+      }
+    }
+    return ids;
+  }
+
   function pruneActiveLikedMovies(rawIds) {
     const seen = new Set();
     const result = [];
-    const todayEntry = liveDayCache.get(getDateInfo(0).isoDate);
-    const activeMovieIds =
-      hasLoadedTodayLive && todayEntry && todayEntry.status === "ready"
-        ? new Set(todayEntry.movies.map((m) => m.id))
-        : null;
+    const canPrune = hasLoadedAllPublishedDates();
+    const activeMovieIds = canPrune ? getAllActiveMovieIdsAcrossCache() : null;
     (rawIds || []).forEach((id) => {
       if (!seen.has(id) && (!activeMovieIds || activeMovieIds.has(id))) {
         seen.add(id);
@@ -322,16 +340,20 @@
 
         if (dateOffset === 0) {
           hasLoadedTodayLive = true;
-          if (state.currentUser && state.likedMovies.length > 0) {
-            const pruned = pruneActiveLikedMovies(state.likedMovies);
-            if (pruned.length !== state.likedMovies.length) {
-              state.likedMovies = pruned;
-              syncCloudState();
+          // Pre-warm published upcoming dates silently so future-release favorites (e.g. tomorrow's premieres) stay active
+          for (let off = 1; off < MAX_DAYS; off++) {
+            const upIso = getDateInfo(off).isoDate;
+            if (publishedDatesSet.has(upIso) && !liveDayCache.has(upIso)) {
+              ensureLiveShowtimesLoaded(off);
             }
           }
-          // Pre-warm tomorrow silently if today just succeeded
-          if (publishedDatesSet.has(getDateInfo(1).isoDate) && !liveDayCache.has(getDateInfo(1).isoDate)) {
-            ensureLiveShowtimesLoaded(1);
+        }
+
+        if (hasLoadedAllPublishedDates() && state.currentUser && state.likedMovies.length > 0) {
+          const pruned = pruneActiveLikedMovies(state.likedMovies);
+          if (pruned.length !== state.likedMovies.length) {
+            state.likedMovies = pruned;
+            syncCloudState();
           }
         }
       } catch (err) {
@@ -1810,6 +1832,7 @@
 
     const likeMovieBtn = e.target.closest("[data-like-movie]");
     if (likeMovieBtn) {
+      e.preventDefault();
       e.stopPropagation();
       toggleLikedMovie(likeMovieBtn.getAttribute("data-like-movie"));
       return;
