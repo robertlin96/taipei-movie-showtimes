@@ -262,10 +262,33 @@
     }
   }
 
+  function cleanMovieTitle(str) {
+    return String(str || "")
+      .replace(/<\/li>[\s\S]*$/i, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function enrichLivePayload(data, dateOffset) {
     const info = getDateInfo(dateOffset);
     const theaterById = Object.fromEntries(THEATERS.map((t) => [t.id, t]));
-    const movies = Array.isArray(data.movies) ? data.movies : [];
+    const movies = Array.isArray(data.movies)
+      ? data.movies.map((rawMovie) => {
+          const cleanTitle = cleanMovieTitle(rawMovie.title) || rawMovie.id || "熱映電影";
+          const cleanEn = cleanMovieTitle(rawMovie.enTitle);
+          const cleanSummary = String(rawMovie.summary || "").includes("<")
+            ? `${cleanTitle}｜片長 ${rawMovie.runtime || 110} 分鐘｜資料即時同步自開眼電影網雙北各影城時刻表；實際座位與最終票價以影城官網為準。`
+            : rawMovie.summary;
+          return {
+            ...rawMovie,
+            title: cleanTitle,
+            enTitle: cleanEn,
+            summary: cleanSummary
+          };
+        })
+      : [];
     const movieById = new Map();
     movies.forEach((m) => {
       movieById.set(m.id, m);
