@@ -152,10 +152,13 @@ function parseAtmoviesTheaterHtml(html, theaterId) {
   const entries = [];
   const blocks = html.split('<ul id="theaterShowtimeTable">').slice(1);
   for (const block of blocks) {
-    const titleMatch = block.match(/<li class="filmTitle">[\s\S]*?<a[^>]+href="\/movie\/([a-zA-Z0-9]+)\/"[^>]*>([\s\S]*?)<\/a>/i);
+    const titleMatch = block.match(
+      /<li class="filmTitle">[\s\S]*?<a[^>]+href="\/movie\/([a-zA-Z0-9]+)\/"[^>]*>([\s\S]*?)(?:<\/a>|<\/li>)/i
+    );
     if (!titleMatch) continue;
     const movieId = titleMatch[1].trim();
-    const title = decodeHtmlEntities(titleMatch[2]);
+    const rawTitle = titleMatch[2].replace(/<[^>]+>/g, " ");
+    const title = decodeHtmlEntities(rawTitle);
     if (!movieId || !title) continue;
 
     const posterMatch = block.match(/<img[^>]+src="([^"]*\/photo101\/[^"]+)"/i);
@@ -212,7 +215,7 @@ async function handleLiveShowtimesRequest(request, corsHeaders) {
   const reqDate = url.searchParams.get("date");
   const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(reqDate || "") ? reqDate : todayTaipei;
 
-  const cacheKey = new Request(`https://cineradar-live-cache.internal/v1/showtimes?date=${targetDate}`);
+  const cacheKey = new Request(`https://cineradar-live-cache.internal/v2/showtimes?date=${targetDate}`);
   let cache = null;
   try {
     cache = caches.default;
